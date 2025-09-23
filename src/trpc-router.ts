@@ -5,10 +5,12 @@ import { Context } from 'hono';
 // Import module routers
 import { messageRouter } from '@/message-management/routes/message.tRPC-route';
 import { contentThreadRouter } from '@/content-thread-management/routes/content-thread.tRPC-route';
+import { chatRoomRouter } from '@/chat-room-management/routes/chat-room.tRPC-route';
 
 export const appRouter = router({
   message: messageRouter,
   contentThread: contentThreadRouter,
+  chatRoom: chatRoomRouter,
   // Add new modules here
 });
 

@@ -24,7 +24,9 @@ npm run deploy               # Deploy to Cloudflare Workers with minification
 
 ## Architecture Overview
 
-This is a Cloudflare Workers application implementing **Screaming Architecture** principles. The business domain ("Application Management") is immediately visible through the folder structure, making the system's purpose clear at first glance.
+This is a Cloudflare Workers application implementing **Screaming Architecture** principles. The business domain ("Messaging") is immediately visible through the folder structure, making the system's purpose clear at first glance.
+
+The service provides comprehensive messaging capabilities including real-time chat, content threads, and message management with support for various content types and publishing workflows.
 
 ### Core Technology Stack
 - **Runtime**: Cloudflare Workers
@@ -39,8 +41,11 @@ This is a Cloudflare Workers application implementing **Screaming Architecture**
 The architecture separates concerns into three main layers:
 
 1. **Business Domains** (`src/{domain}/`): Contains all business logic for specific domains
+   - `message-management/`: Core messaging functionality
+   - `content-thread-management/`: Thread organization and management
 2. **Infrastructure** (`src/apps/`): Technical concerns like database, middleware, integrations
 3. **Shared Utilities** (`src/shared/`): Reusable components across domains
+   - `enums/`: Message content types and shared constants
 
 ### Path Mapping
 Uses TypeScript path mapping with `@/*` pointing to `src/*` for clean imports.
@@ -80,17 +85,33 @@ Dependency injection through `ServiceFactory` in `src/apps/factories/service.fac
 - `URL_PATH_PREFIX`: Path prefix for routing
 - `DROP_FIRST_SEGMENT`: Boolean flag for URL segment handling
 
+## Current Business Domains
+
+### Message Management (`src/message-management/`)
+- **Entities**: Message domain objects with business logic (publish/unpublish, edit tracking, soft delete)
+- **Use Cases**: Message service with CRUD operations, state management, and querying
+- **Routes**: tRPC endpoints for all message operations
+- **Validations**: Comprehensive Zod schemas for message data
+- **Features**: Rich content types, threading, publishing workflow, soft delete
+
+### Content Thread Management (`src/content-thread-management/`)
+- **Entities**: Content thread domain objects for organizing conversations
+- **Use Cases**: Thread service with CRUD and filtering capabilities
+- **Routes**: tRPC endpoints for thread management
+- **Validations**: Thread-specific validation schemas
+- **Features**: Community/channel organization, user associations
+
 ## Adding New Business Domains
 
-When creating a new domain module (e.g., `messaging-management`):
+When creating a new domain module (e.g., `notification-management`):
 
-1. Create domain structure: `src/messaging-management/{entities,use-cases,controllers,routes,validations}/`
+1. Create domain structure: `src/notification-management/{entities,use-cases,routes,validations}/`
 2. Implement entity layer with base entity inheritance
 3. Create service layer extending `BaseService`
 4. Add database schema in `src/apps/database/schemas/`
 5. Create repository extending `BaseRepositoryService`
 6. Register service in `ServiceFactory`
-7. Add routes to both `trpc-router.ts` and `rest-router.ts`
+7. Add routes to `trpc-router.ts`
 
 ## Database Schema Conventions
 
@@ -99,6 +120,11 @@ All tables must include base entity properties:
 - `createdAt`: Timestamp (integer)
 - `updatedAt`: Timestamp (integer)
 - `_v`: Version number (integer, default 0)
+
+### Current Schemas
+- **Messages**: Comprehensive messaging schema with content types, threading, publishing state
+- **Content Threads**: Thread organization with community/channel associations
+- **Optimized Indexing**: Compound indexes for efficient querying by thread, author, and state
 
 ## Guidelines References
 

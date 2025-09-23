@@ -1,5 +1,8 @@
 import app from "./app"
 
+// Export Durable Objects
+export { MessageRoomDO } from "./apps/durable-objects/MessageRoomDO"
+
 export default {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext) {
     const url = new URL(request.url)

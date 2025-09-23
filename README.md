@@ -1,10 +1,10 @@
-# Application Management System
+# Messaging Service
 
 A Cloudflare Workers application built with **Screaming Architecture** principles, using Hono, tRPC, Drizzle ORM, and TypeScript.
 
 ## 🏗️ Architecture Overview
 
-This project implements **Screaming Architecture** by Uncle Bob, where the business intent is immediately visible through the folder structure. The system screams **"Application Management"** - managing mini-apps with publishing, authoring, and content management capabilities.
+This project implements **Screaming Architecture** by Uncle Bob, where the business intent is immediately visible through the folder structure. The system screams **"Messaging"** - providing comprehensive messaging capabilities including real-time chat, content threads, and message management.
 
 ### Project Structure
 
@@ -14,25 +14,46 @@ src/
 ├── index.ts                         # Worker entry point  
 ├── trpc-router.ts                   # tRPC router (root level)
 ├── rest-router.ts                   # REST router (root level)
+├── exports.ts                       # Public API exports
 │
-├── application-management/          # 🎯 BUSINESS DOMAIN
-│   ├── entities/                   # Domain entities & business logic
-│   ├── use-cases/                  # Business services & logic
-│   ├── controllers/                # HTTP request handlers
-│   ├── routes/                     # API route definitions
-│   └── validations/                # Input validation schemas
+├── message-management/              # 🎯 MESSAGE BUSINESS DOMAIN
+│   ├── entities/                   # Message entities & business logic
+│   ├── use-cases/                  # Message services & operations
+│   ├── routes/                     # Message API endpoints (tRPC)
+│   └── validations/                # Message input validation
+│
+├── content-thread-management/       # 🎯 THREAD BUSINESS DOMAIN
+│   ├── entities/                   # Content thread entities
+│   ├── use-cases/                  # Thread services & operations
+│   ├── routes/                     # Thread API endpoints (tRPC)
+│   └── validations/                # Thread input validation
 │
 ├── apps/                           # 🔧 INFRASTRUCTURE LAYER
 │   ├── database/                   # Database infrastructure
+│   │   ├── schemas/               # Drizzle table schemas
+│   │   └── services/              # Repository implementations
 │   ├── integrations/               # External service integrations
 │   ├── middleware/                 # Cross-cutting concerns
 │   └── factories/                  # Dependency injection
 │
 └── shared/                         # 🔄 SHARED UTILITIES
+    ├── enums/                      # Message content types
     ├── interfaces/                 # Common interfaces
     ├── utils/                      # Reusable utilities
     └── response-handler/           # Standardized responses
 ```
+
+## 🚀 Messaging Features
+
+- **📨 Message Management**: Full CRUD operations with rich content support
+- **🧵 Content Threads**: Organize conversations around specific topics
+- **📝 Content Types**: Support for text, rich text, markdown, images, files, videos, audio, links, polls, and system messages
+- **🔒 Publishing Workflow**: Messages can be published/unpublished with approval flow
+- **💬 Threading**: Reply-to functionality with parent-child message relationships
+- **🗑️ Soft Delete**: Messages can be deleted and restored without data loss
+- **✏️ Edit Tracking**: Track when messages have been modified
+- **🔍 Advanced Querying**: Find messages by thread, author, content type, and more
+- **⚡ Type-Safe API**: Full tRPC integration with runtime validation
 
 ## 🚀 Key Benefits
 
@@ -82,7 +103,7 @@ npm run typegen
 
 - **Runtime**: Cloudflare Workers
 - **Framework**: Hono
-- **API**: tRPC + REST
+- **API**: tRPC (primary) + REST
 - **Database**: Drizzle ORM + D1
 - **Language**: TypeScript
 - **Authentication**: JWT with KV caching
@@ -116,12 +137,36 @@ For detailed implementation patterns and migration guides, see:
 
 ## 🔄 Adding New Business Domains
 
-To add a new business domain (e.g., `user-management`):
+To add a new business domain (e.g., `notification-management`):
 
-1. Create domain folder: `src/user-management/`
-2. Implement domain layers: `entities/`, `use-cases/`, `controllers/`, `routes/`
+1. Create domain folder: `src/notification-management/`
+2. Implement domain layers: `entities/`, `use-cases/`, `routes/`, `validations/`
 3. Add infrastructure: database schemas, repositories
 4. Update root routers: `trpc-router.ts` and `rest-router.ts`
 5. Register services in `apps/factories/service.factory.ts`
 
-This architecture makes the system's business intent immediately clear while maintaining clean separation of concerns and scalability.
+## 📡 API Endpoints
+
+### Message Management (tRPC)
+- `message.create` - Create new message
+- `message.update` - Update message content
+- `message.get` - Get message by ID
+- `message.getByThreadId` - Get all messages in thread
+- `message.getByAuthorId` - Get messages by author
+- `message.getReplies` - Get replies to a message
+- `message.publish` - Publish message
+- `message.unpublish` - Unpublish message
+- `message.softDelete` - Soft delete message
+- `message.restore` - Restore deleted message
+
+### Content Thread Management (tRPC)
+- `contentThread.create` - Create new thread
+- `contentThread.update` - Update thread details
+- `contentThread.get` - Get thread by ID
+- `contentThread.getByCommunityId` - Get threads in community
+- `contentThread.getByChannelId` - Get threads in channel
+- `contentThread.getByUserId` - Get user's threads
+- `contentThread.list` - List threads with filters
+- `contentThread.delete` - Delete thread
+
+This architecture makes the system's messaging intent immediately clear while maintaining clean separation of concerns and scalability.

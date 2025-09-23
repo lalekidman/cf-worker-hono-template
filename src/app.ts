@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { corsMiddleware } from '@/apps/middleware/cors';
 import { createTRPCHandler } from './trpc-router';
 import { createRESTRouter } from './rest-router';
+import { createWebSocketRoutes } from '@/apps/routes/websocket.routes';
 import packageJson from '../package.json';
 
 const app = new Hono<{ Bindings: CloudflareBindings }>();
@@ -27,5 +28,8 @@ app.get("/version", (c) => {
 // API routes
 app.all('/trpc/*', createTRPCHandler());
 app.route('/', createRESTRouter());
+
+// WebSocket routes
+app.route('/ws', createWebSocketRoutes());
 
 export default app
