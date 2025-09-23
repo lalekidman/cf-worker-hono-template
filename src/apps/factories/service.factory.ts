@@ -1,23 +1,36 @@
 import { Context } from "hono";
 import { createDB, DB } from "@/apps/database";
 
-// Import services as they are created
-// import { ApplicationService } from "@/application-management/use-cases/service";
-// import { ApplicationRepositoryService } from "@/apps/database/repositories/application.repository.service";
+// Import message services
+import { MessageService } from "@/message-management/use-cases/service";
+import { MessageRepositoryService } from "@/apps/database/services/message.repository.service";
+
+// Import content thread services
+import { ContentThreadService } from "@/content-thread-management/use-cases/service";
+import { ContentThreadRepositoryService } from "@/apps/database/services/content-thread.repository.service";
 
 export class ServiceFactory {
   private db: DB;
-  // private _applicationService: ApplicationService | null = null;
+  private _messageService: MessageService | null = null;
+  private _contentThreadService: ContentThreadService | null = null;
 
   constructor(c: Context) {
     this.db = createDB(c.env.DB);
   }
 
-  // makeApplicationService(): ApplicationService {
-  //   if (!this._applicationService) {
-  //     const repository = new ApplicationRepositoryService(this.db);
-  //     this._applicationService = new ApplicationService(repository);
-  //   }
-  //   return this._applicationService;
-  // }
+  makeMessageService(): MessageService {
+    if (!this._messageService) {
+      const repository = new MessageRepositoryService(this.db);
+      this._messageService = new MessageService(repository);
+    }
+    return this._messageService;
+  }
+
+  makeContentThreadService(): ContentThreadService {
+    if (!this._contentThreadService) {
+      const repository = new ContentThreadRepositoryService(this.db);
+      this._contentThreadService = new ContentThreadService(repository);
+    }
+    return this._contentThreadService;
+  }
 }

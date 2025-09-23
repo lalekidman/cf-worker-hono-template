@@ -2,11 +2,13 @@ import { createTRPCContext, router } from '@/apps/integrations/trpc/trpc';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { Context } from 'hono';
 
-// Import module routers - will be added as modules are created
-// import { applicationRouter } from '@/application-management/routes/application.tRPC-route';
+// Import module routers
+import { messageRouter } from '@/message-management/routes/message.tRPC-route';
+import { contentThreadRouter } from '@/content-thread-management/routes/content-thread.tRPC-route';
 
 export const appRouter = router({
-  // application: applicationRouter,
+  message: messageRouter,
+  contentThread: contentThreadRouter,
   // Add new modules here
 });
 

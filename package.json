@@ -8,7 +8,7 @@
 		"typegen": "wrangler types --env-interface CloudflareBindings",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "wrangler d1 execute spaces --local --file=./migrations/0000_lowly_wolverine.sql",
-		"db:migrate:prod": "wrangler d1 execute spaces --remote --file=./migrations/0000_secret_groot.sql",
+		"db:migrate:prod": "wrangler d1 execute spaces --remote --file=./migrations/0000_secret_groot.sql"
 	},
 	"dependencies": {
 		"@hono/zod-validator": "^0.7.0",
