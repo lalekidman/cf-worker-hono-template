@@ -5,12 +5,14 @@ export interface IEntityBaseDependencies<T = string> {
 export interface IEntityBaseProperties<ID = string> {
   id: ID
   
-  createdAt: Date
-  updatedAt: Date
+  createdAt: string
+  createdBy: string
+  updatedAt: string|null
+  updatedBy: string|null
   
   _v: number
 }
 export type IEntityMethodBaseProperties<T> = T & {
-  update(): void
+  update(user?: string): void
   toObject(): T
 }

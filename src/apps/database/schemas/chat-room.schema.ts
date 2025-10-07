@@ -11,36 +11,34 @@ export const chatRoomTable = sqliteTable(
     
     // Chat room-specific columns
     name: text('name').notNull(),
-    description: text('description'),
-    contentThreadId: text('content_thread_id').notNull().unique(), // Links to content thread
-    communityId: text('community_id').notNull(),
-    channelId: text('channel_id'),
+    description: text('description').notNull().default(''),
+    organizationId: text('organization_id'), // Required for organization-room, null for direct-message
+    channelId: text('channel_id'), // Optional for organization-room, null for direct-message
     ownerId: text('owner_id').notNull(),
-    type: text('type').notNull().default('public'), // 'public', 'private', 'direct_message', 'group'
+    type: text('type').notNull().default('organization-room'), // 'organization-room', 'direct-message'
     status: text('status').notNull().default('active'), // 'active', 'archived', 'suspended'
-    isPrivate: integer('is_private', { mode: 'boolean' }).notNull().default(false),
+    visibility: text('visibility').notNull().default('public'), // 'public', 'private'
     settings: text('settings', { mode: 'json' }).notNull(), // JSON settings object
     participantCount: integer('participant_count').notNull().default(0),
-    lastActivityAt: integer('last_activity_at', { mode: 'timestamp' }),
+    lastActivityAt: text('last_activity_at').notNull(), // ISO Date format
   },
   (table) => ({
     // Primary indexes for common queries
     nameIdx: index('chat_room_name_idx').on(table.name),
-    contentThreadIdIdx: index('chat_room_content_thread_id_idx').on(table.contentThreadId),
-    communityIdIdx: index('chat_room_community_id_idx').on(table.communityId),
+    organizationIdIdx: index('chat_room_organization_id_idx').on(table.organizationId),
     channelIdIdx: index('chat_room_channel_id_idx').on(table.channelId),
     ownerIdIdx: index('chat_room_owner_id_idx').on(table.ownerId),
     typeIdx: index('chat_room_type_idx').on(table.type),
     statusIdx: index('chat_room_status_idx').on(table.status),
-    isPrivateIdx: index('chat_room_is_private_idx').on(table.isPrivate),
+    visibilityIdx: index('chat_room_visibility_idx').on(table.visibility),
     participantCountIdx: index('chat_room_participant_count_idx').on(table.participantCount),
     lastActivityAtIdx: index('chat_room_last_activity_at_idx').on(table.lastActivityAt),
-    
+
     // Compound indexes for efficient filtering
-    communityStatusIdx: index('chat_room_community_status_idx').on(
-      table.communityId,
+    organizationStatusIdx: index('chat_room_organization_status_idx').on(
+      table.organizationId,
       table.status,
-      table.isPrivate
+      table.visibility
     ),
     channelActiveIdx: index('chat_room_channel_active_idx').on(
       table.channelId,
@@ -59,7 +57,7 @@ export const chatRoomTable = sqliteTable(
     ),
     activityRankingIdx: index('chat_room_activity_ranking_idx').on(
       table.status,
-      table.isPrivate,
+      table.visibility,
       table.lastActivityAt,
       table.participantCount
     ),

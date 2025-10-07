@@ -1,4 +1,4 @@
-import { IChatRoom, IChatRoomEntity, IChatRoomInput, makeChatRoomEntity, RoomType, RoomStatus } from "../entities";
+import { IChatRoom, IChatRoomEntity, IChatRoomInput, makeChatRoomEntity, RoomStatus } from "../entities";
 import { BaseService } from "@/shared/utils/services/service";
 import { 
   IChatRoomRepositoryService, 
@@ -16,54 +16,50 @@ export class ChatRoomService extends BaseService<IChatRoom, IChatRoomEntity> {
   }
 
   async create(input: IChatRoomInput): Promise<IChatRoomEntity> {
-    // Create a new content thread first if not provided
-    // Note: This would need integration with ContentThreadService in practice
     const entity = new this.EntityClass({
       ...input,
-      contentThreadId: input.contentThreadId || crypto.randomUUID(), // Temporary - should create content thread
       participantCount: 1, // Owner starts as first participant
       status: RoomStatus.ACTIVE,
-      type: input.type || RoomType.PUBLIC,
-      isPrivate: input.isPrivate || false,
+      type: input.type || 'organization-room',
+      visibility: input.visibility || 'public',
+      description: input.description || '',
+      lastActivityAt: new Date().toISOString(),
     });
-    
+
     const saved = await this.serviceRepository.insert(entity.toObject());
     if (!saved) {
       throw new Error('Failed to create chat room');
     }
-    
+
     return entity;
   }
 
   async createFromContentThread(input: CreateRoomFromContentThreadInput): Promise<IChatRoomEntity> {
-    // Check if room already exists for this content thread
-    const existingRoom = await this.serviceRepository.findByContentThreadId(input.contentThreadId);
-    if (existingRoom) {
-      throw new Error('Chat room already exists for this content thread');
-    }
-
     // Note: In practice, you'd want to fetch the content thread details here
-    // to get communityId, channelId, and other details
+    // to get organizationId, channelId, and other details
     const roomInput: IChatRoomInput = {
       name: input.name || 'Chat Room', // Would use thread title
       description: input.description,
-      communityId: 'temp-community-id', // Would come from content thread
+      organizationId: null, // Would come from content thread
+      channelId: null, // Would come from content thread
       ownerId: 'temp-owner-id', // Would come from content thread
       ...input.settings,
     };
 
     const entity = new this.EntityClass({
       ...roomInput,
-      contentThreadId: input.contentThreadId,
       participantCount: 1,
       status: RoomStatus.ACTIVE,
+      type: 'organization-room',
+      visibility: 'public',
+      lastActivityAt: new Date().toISOString(),
     });
-    
+
     const saved = await this.serviceRepository.insert(entity.toObject());
     if (!saved) {
       throw new Error('Failed to create chat room from content thread');
     }
-    
+
     return entity;
   }
 
@@ -75,7 +71,7 @@ export class ChatRoomService extends BaseService<IChatRoom, IChatRoomEntity> {
     if (data.name !== undefined) entity.name = data.name;
     if (data.description !== undefined) entity.description = data.description;
     if (data.type !== undefined) entity.type = data.type;
-    if (data.isPrivate !== undefined) entity.isPrivate = data.isPrivate;
+    if (data.visibility !== undefined) entity.visibility = data.visibility;
     if (data.settings !== undefined) entity.updateSettings(data.settings);
 
     // Save to repository
@@ -92,13 +88,8 @@ export class ChatRoomService extends BaseService<IChatRoom, IChatRoomEntity> {
     return data ? new this.EntityClass(data) : null;
   }
 
-  async findByContentThreadId(contentThreadId: string): Promise<IChatRoomEntity | null> {
-    const data = await this.serviceRepository.findByContentThreadId(contentThreadId);
-    return data ? new this.EntityClass(data) : null;
-  }
-
-  async findByCommunityId(communityId: string): Promise<IChatRoomEntity[]> {
-    const rooms = await this.serviceRepository.findByCommunityId(communityId);
+  async findByOrganizationId(organizationId: string): Promise<IChatRoomEntity[]> {
+    const rooms = await this.serviceRepository.findByOrganizationId(organizationId);
     return rooms.map(room => new this.EntityClass(room));
   }
 
@@ -125,14 +116,14 @@ export class ChatRoomService extends BaseService<IChatRoom, IChatRoomEntity> {
         rooms = await this.serviceRepository.findMostActiveRooms(options.limit);
         break;
       case 'recent':
-        rooms = await this.serviceRepository.findRecentlyActiveRooms(options.communityId, options.limit);
+        rooms = await this.serviceRepository.findRecentlyActiveRooms(options.organizationId, options.limit);
         break;
       case 'participants':
         rooms = await this.serviceRepository.findMostActiveRooms(options.limit);
         break;
       default:
-        if (options.communityId) {
-          rooms = await this.serviceRepository.findByCommunityId(options.communityId);
+        if (options.organizationId) {
+          rooms = await this.serviceRepository.findByOrganizationId(options.organizationId);
         } else if (options.channelId) {
           rooms = await this.serviceRepository.findByChannelId(options.channelId);
         } else {
@@ -145,7 +136,7 @@ export class ChatRoomService extends BaseService<IChatRoom, IChatRoomEntity> {
       rooms = rooms.filter(room => room.status === RoomStatus.ACTIVE);
     }
     if (!options.includePrivate) {
-      rooms = rooms.filter(room => !room.isPrivate);
+      rooms = rooms.filter(room => room.visibility === 'public');
     }
 
     return rooms.map(room => new this.EntityClass(room));

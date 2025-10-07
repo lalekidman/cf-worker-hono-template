@@ -1,32 +1,29 @@
 import { IChatRoom, IChatRoomEntity, RoomType, RoomStatus, IRoomSettings } from "./interfaces";
 import { IEntityBaseDependencies, makeBaseEntity } from "@/shared/utils/entities";
 
-const defaultRoomSettings: IRoomSettings = {
-  allowGuestAccess: false,
-  enableTypingIndicators: true,
-  enableReadReceipts: true,
-  allowFileUploads: true,
-  allowLinks: true,
-  enableNotifications: true,
-  muteNotifications: false,
-};
-
 export const makeChatRoomEntity = (
   deps: IEntityBaseDependencies
 ): new(data?: Partial<IChatRoom>) => IChatRoomEntity => (
   class extends makeBaseEntity(deps) implements IChatRoomEntity {
     private _name: string = '';
-    private _description?: string;
-    private _contentThreadId: string = '';
-    private _communityId: string = '';
-    private _channelId?: string;
+    private _description: string = '';
+    private _organizationId: string | null = null;
+    private _channelId: string | null = null;
     private _ownerId: string = '';
-    private _type: RoomType = RoomType.PUBLIC;
+    private _type: 'organization-room' | 'direct-message' = 'organization-room';
     private _status: RoomStatus = RoomStatus.ACTIVE;
-    private _isPrivate: boolean = false;
-    private _settings: IRoomSettings = { ...defaultRoomSettings };
+    private _visibility: 'public' | 'private' = 'public';
+    private _settings: IRoomSettings = {
+      allowGuestAccess: false,
+      enableTypingIndicators: true,
+      enableReadReceipts: true,
+      allowFileUploads: true,
+      allowLinks: true,
+      enableNotifications: true,
+      muteNotifications: false,
+    };
     private _participantCount: number = 0;
-    private _lastActivityAt?: Date;
+    private _lastActivityAt: string = new Date().toISOString();
 
     constructor(data?: Partial<IChatRoom>) {
       super(data);
@@ -34,13 +31,12 @@ export const makeChatRoomEntity = (
         const {
           name,
           description,
-          contentThreadId,
-          communityId,
+          organizationId,
           channelId,
           ownerId,
           type,
           status,
-          isPrivate,
+          visibility,
           settings,
           participantCount,
           lastActivityAt,
@@ -48,14 +44,13 @@ export const makeChatRoomEntity = (
 
         if (name !== undefined) this.name = name;
         if (description !== undefined) this.description = description;
-        if (contentThreadId !== undefined) this.contentThreadId = contentThreadId;
-        if (communityId !== undefined) this.communityId = communityId;
-        if (channelId !== undefined) this.channelId = channelId;
+        if (organizationId !== undefined) this._organizationId = organizationId;
+        if (channelId !== undefined) this._channelId = channelId;
         if (ownerId !== undefined) this.ownerId = ownerId;
         if (type !== undefined) this._type = type;
         if (status !== undefined) this._status = status;
-        if (isPrivate !== undefined) this._isPrivate = isPrivate;
-        if (settings !== undefined) this._settings = { ...defaultRoomSettings, ...settings };
+        if (visibility !== undefined) this._visibility = visibility;
+        if (settings !== undefined) this._settings = { ...this._settings, ...settings };
         if (participantCount !== undefined) this._participantCount = participantCount;
         if (lastActivityAt !== undefined) this._lastActivityAt = lastActivityAt;
       }
@@ -70,49 +65,31 @@ export const makeChatRoomEntity = (
         throw new Error('Room name is required');
       }
       this._name = value.trim();
-      this.markAsUpdated();
     }
 
-    get description(): string | undefined {
+    get description(): string {
       return this._description;
     }
 
-    set description(value: string | undefined) {
-      this._description = value?.trim();
-      this.markAsUpdated();
+    set description(value: string) {
+      this._description = value?.trim() || '';
+      this.update();
     }
 
-    get contentThreadId(): string {
-      return this._contentThreadId;
+    get organizationId(): string | null {
+      return this._organizationId;
     }
 
-    set contentThreadId(value: string) {
-      if (!value) {
-        throw new Error('Content thread ID is required');
-      }
-      this._contentThreadId = value;
-      this.markAsUpdated();
+    set organizationId(value: string | null) {
+      this._organizationId = value;
     }
 
-    get communityId(): string {
-      return this._communityId;
-    }
-
-    set communityId(value: string) {
-      if (!value) {
-        throw new Error('Community ID is required');
-      }
-      this._communityId = value;
-      this.markAsUpdated();
-    }
-
-    get channelId(): string | undefined {
+    get channelId(): string | null {
       return this._channelId;
     }
 
-    set channelId(value: string | undefined) {
+    set channelId(value: string | null) {
       this._channelId = value;
-      this.markAsUpdated();
     }
 
     get ownerId(): string {
@@ -124,16 +101,14 @@ export const makeChatRoomEntity = (
         throw new Error('Owner ID is required');
       }
       this._ownerId = value;
-      this.markAsUpdated();
     }
 
-    get type(): RoomType {
+    get type(): 'organization-room' | 'direct-message' {
       return this._type;
     }
 
-    set type(value: RoomType) {
+    set type(value: 'organization-room' | 'direct-message') {
       this._type = value;
-      this.markAsUpdated();
     }
 
     get status(): RoomStatus {
@@ -142,16 +117,14 @@ export const makeChatRoomEntity = (
 
     set status(value: RoomStatus) {
       this._status = value;
-      this.markAsUpdated();
     }
 
-    get isPrivate(): boolean {
-      return this._isPrivate;
+    get visibility(): 'public' | 'private' {
+      return this._visibility;
     }
 
-    set isPrivate(value: boolean) {
-      this._isPrivate = value;
-      this.markAsUpdated();
+    set visibility(value: 'public' | 'private') {
+      this._visibility = value;
     }
 
     get settings(): IRoomSettings {
@@ -160,7 +133,6 @@ export const makeChatRoomEntity = (
 
     set settings(value: IRoomSettings) {
       this._settings = { ...value };
-      this.markAsUpdated();
     }
 
     get participantCount(): number {
@@ -169,37 +141,31 @@ export const makeChatRoomEntity = (
 
     set participantCount(value: number) {
       this._participantCount = Math.max(0, value);
-      this.markAsUpdated();
     }
 
-    get lastActivityAt(): Date | undefined {
+    get lastActivityAt(): string {
       return this._lastActivityAt;
     }
 
-    set lastActivityAt(value: Date | undefined) {
+    set lastActivityAt(value: string) {
       this._lastActivityAt = value;
-      this.markAsUpdated();
     }
 
     // Business methods
     archive(): void {
       this._status = RoomStatus.ARCHIVED;
-      this.markAsUpdated();
     }
 
     activate(): void {
       this._status = RoomStatus.ACTIVE;
-      this.markAsUpdated();
     }
 
     suspend(): void {
       this._status = RoomStatus.SUSPENDED;
-      this.markAsUpdated();
     }
 
     updateSettings(settings: Partial<IRoomSettings>): void {
       this._settings = { ...this._settings, ...settings };
-      this.markAsUpdated();
     }
 
     incrementParticipantCount(): void {
@@ -213,8 +179,7 @@ export const makeChatRoomEntity = (
     }
 
     updateLastActivity(): void {
-      this._lastActivityAt = new Date();
-      this.markAsUpdated();
+      this._lastActivityAt = new Date().toISOString();
     }
 
     isAccessible(): boolean {
@@ -232,13 +197,12 @@ export const makeChatRoomEntity = (
         ...super.toObject(),
         name: this.name,
         description: this.description,
-        contentThreadId: this.contentThreadId,
-        communityId: this.communityId,
+        organizationId: this.organizationId,
         channelId: this.channelId,
         ownerId: this.ownerId,
         type: this.type,
         status: this.status,
-        isPrivate: this.isPrivate,
+        visibility: this.visibility,
         settings: this.settings,
         participantCount: this.participantCount,
         lastActivityAt: this.lastActivityAt,

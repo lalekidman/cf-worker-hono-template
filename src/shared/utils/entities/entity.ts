@@ -8,24 +8,32 @@ export const makeBaseEntity = <ID = string>(
   class BaseEntity implements IEntityBaseProperties<ID> {
     public id: ID;
 
-    public createdAt: Date;
-    public updatedAt: Date;
+    public createdAt: string;
+    public createdBy: string;
+
+    public updatedAt: string|null;
+    public updatedBy: string|null = null;
 
     public _v: number = 0;
     
     constructor (data?: Partial<IEntityBaseProperties<ID>>) {
       this.id = data?.id || generateId()
       this._v = data?._v || 0;
-      this.createdAt = data?.createdAt || new Date()
-      this.updatedAt = data?.updatedAt || new Date(0);
+      this.createdAt = data?.createdAt || new Date().toISOString();
+      this.createdBy = data?.createdBy || 'system'
+      this.updatedAt = data?.updatedAt || null
+      this.updatedBy = data?.updatedBy || null
     }
 
     /**
      * Update the entity
      */
-    public update () {
-      this.updatedAt = new Date()
+    public update (user: string|null = 'system') {
+      this.updatedAt = new Date().toISOString();
       this._v++;
+      if (user) {
+        this.updatedBy = user;
+      }
     }
   
     public toObject (): IEntityBaseProperties<ID> {
@@ -33,7 +41,9 @@ export const makeBaseEntity = <ID = string>(
         id: this.id,
         _v: this._v,
         createdAt: this.createdAt,
+        createdBy: this.createdBy,
         updatedAt: this.updatedAt,
+        updatedBy: this.updatedBy,
       }
     }
   }

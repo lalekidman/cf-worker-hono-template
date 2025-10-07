@@ -1,40 +1,120 @@
-import { IMessage, IMessageEntity, makeMessageEntity } from "../entities";
+import { IMessage, IMessageEntity, MessageEntity } from "../entities";
 import { BaseService } from "@/shared/utils/services/service";
 import { IMessageInput, IMessageUpdate, IMessageRepositoryService, MessageFilters, MessageListOptions } from "./interfaces";
 import { IRealTimeNotificationService, MessageNotificationData } from "@/shared/interfaces";
 
+interface NotificationOptions {
+  timeout?: number;
+  retryAttempts?: number;
+  failSilently?: boolean;
+}
+
+type NotificationOperation = 'created' | 'updated' | 'published' | 'unpublished' | 'deleted' | 'restored';
+
 export class MessageService extends BaseService<IMessage, IMessageEntity> {
+  private readonly notificationOptions: NotificationOptions = {
+    timeout: 5000,
+    retryAttempts: 1,
+    failSilently: true
+  };
+
   constructor(
     protected readonly serviceRepository: IMessageRepositoryService,
     private readonly realTimeNotificationService?: IRealTimeNotificationService,
+    notificationOptions?: Partial<NotificationOptions>
   ) {
-    super(makeMessageEntity({ 
-      generateId: () => crypto.randomUUID(),
-      sanitizeText: (text: string) => text.trim() // Simple sanitization - can be enhanced
-    }));
+    super(MessageEntity);
+    if (notificationOptions) {
+      this.notificationOptions = { ...this.notificationOptions, ...notificationOptions };
+    }
   }
 
   private toNotificationData(entity: IMessageEntity): MessageNotificationData {
     const data = entity.toObject();
-    return {
-      id: data.id,
-      text: data.text,
-      json: data.json,
-      contentType: data.contentType,
-      authorId: data.authorId,
-      threadId: data.threadId,
-      published: data.published,
-      publishedAt: data.publishedAt,
-      createdAt: typeof data.createdAt === 'number' ? data.createdAt : data.createdAt.getTime(),
-      updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : data.updatedAt.getTime(),
-      edited: data.edited,
-      deleted: data.deleted,
-      parentId: data.parentId || undefined,
+    return data;
+  }
+
+  private async notifyRealTime(
+    operation: NotificationOperation,
+    entity: IMessageEntity,
+    additionalContext?: Record<string, any>
+  ): Promise<void> {
+    if (!this.realTimeNotificationService) {
+      return;
+    }
+
+    const notificationData = this.toNotificationData(entity);
+    const context = { operation, timestamp: Date.now(), ...additionalContext };
+
+    try {
+      const notificationPromise = this.executeNotification(operation, entity, notificationData);
+      
+      if (this.notificationOptions.timeout) {
+        await Promise.race([
+          notificationPromise,
+          new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('Notification timeout')), this.notificationOptions.timeout)
+          )
+        ]);
+      } else {
+        await notificationPromise;
+      }
+    } catch (error) {
+      await this.handleNotificationError(error, operation, entity.id, context);
+    }
+  }
+
+  private async executeNotification(
+    operation: NotificationOperation,
+    entity: IMessageEntity,
+    notificationData: MessageNotificationData
+  ): Promise<void> {
+    switch (operation) {
+      case 'created':
+        return this.realTimeNotificationService!.notifyMessageCreated(notificationData);
+      case 'updated':
+        return this.realTimeNotificationService!.notifyMessageUpdated(notificationData);
+      case 'published':
+        return this.realTimeNotificationService!.notifyMessagePublished(entity.id, entity.threadId);
+      case 'unpublished':
+        return this.realTimeNotificationService!.notifyMessageUnpublished(entity.id, entity.threadId);
+      case 'deleted':
+        return this.realTimeNotificationService!.notifyMessageDeleted(entity.id, entity.threadId);
+      default:
+        throw new Error(`Unknown notification operation: ${operation}`);
+    }
+  }
+
+  private async handleNotificationError(
+    error: any,
+    operation: NotificationOperation,
+    messageId: string,
+    context: Record<string, any>
+  ): Promise<void> {
+    const errorInfo = {
+      operation,
+      messageId,
+      error: error.message || 'Unknown notification error',
+      context,
+      timestamp: new Date().toISOString()
     };
+
+    // Structured logging instead of console.error
+    console.warn('[MessageService] Notification failed:', JSON.stringify(errorInfo));
+
+    // Optionally retry for certain error types
+    if (this.notificationOptions.retryAttempts && this.notificationOptions.retryAttempts > 0) {
+      // Implement retry logic here if needed
+    }
+
+    // Fail silently by default, but allow configuration to throw
+    if (!this.notificationOptions.failSilently) {
+      throw new Error(`Notification failed for ${operation}: ${error.message}`);
+    }
   }
 
   async create(input: IMessageInput): Promise<IMessageEntity> {
-    const entity = new this.EntityClass({
+    const entity = new MessageEntity({
       ...input,
       published: false, // Messages start unpublished
       edited: false,
@@ -49,14 +129,7 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     }
 
     // Send real-time notification
-    if (this.realTimeNotificationService) {
-      try {
-        await this.realTimeNotificationService.notifyMessageCreated(this.toNotificationData(entity));
-      } catch (error) {
-        console.error('Failed to send real-time notification for message creation:', error);
-        // Don't fail the operation if notification fails
-      }
-    }
+    await this.notifyRealTime('created', entity);
     
     return entity;
   }
@@ -86,21 +159,14 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     }
 
     // Send real-time notification
-    if (this.realTimeNotificationService) {
-      try {
-        await this.realTimeNotificationService.notifyMessageUpdated(this.toNotificationData(entity));
-      } catch (error) {
-        console.error('Failed to send real-time notification for message update:', error);
-        // Don't fail the operation if notification fails
-      }
-    }
+    await this.notifyRealTime('updated', entity);
 
     return entity;
   }
 
   async findById(id: string): Promise<IMessageEntity | null> {
     const data = await this.serviceRepository.findById(id);
-    return data ? new this.EntityClass(data) : null;
+    return data ? new MessageEntity(data) : null;
   }
 
   async findByIdStrict(id: string): Promise<IMessageEntity> {
@@ -111,27 +177,27 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
 
   async findByThreadId(threadId: string): Promise<IMessageEntity[]> {
     const messages = await this.serviceRepository.findByThreadId(threadId);
-    return messages.map(message => new this.EntityClass(message));
+    return messages.map(message => new MessageEntity(message));
   }
 
   async findByAuthorId(authorId: string): Promise<IMessageEntity[]> {
     const messages = await this.serviceRepository.findByAuthorId(authorId);
-    return messages.map(message => new this.EntityClass(message));
+    return messages.map(message => new MessageEntity(message));
   }
 
   async findByParentId(parentId: string): Promise<IMessageEntity[]> {
     const messages = await this.serviceRepository.findByParentId(parentId);
-    return messages.map(message => new this.EntityClass(message));
+    return messages.map(message => new MessageEntity(message));
   }
 
   async findPublishedByThreadId(threadId: string): Promise<IMessageEntity[]> {
     const messages = await this.serviceRepository.findPublishedByThreadId(threadId);
-    return messages.map(message => new this.EntityClass(message));
+    return messages.map(message => new MessageEntity(message));
   }
 
   async findReplies(parentId: string): Promise<IMessageEntity[]> {
     const messages = await this.serviceRepository.findReplies(parentId);
-    return messages.map(message => new this.EntityClass(message));
+    return messages.map(message => new MessageEntity(message));
   }
 
   async markAsEdited(id: string): Promise<IMessageEntity | null> {
@@ -142,12 +208,8 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     const entity = await this.update(id, { published: true });
     
     // Send specific publish notification
-    if (entity && this.realTimeNotificationService) {
-      try {
-        await this.realTimeNotificationService.notifyMessagePublished(id, entity.threadId);
-      } catch (error) {
-        console.error('Failed to send real-time notification for message publish:', error);
-      }
+    if (entity) {
+      await this.notifyRealTime('published', entity);
     }
     
     return entity;
@@ -157,12 +219,8 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     const entity = await this.update(id, { published: false });
     
     // Send specific unpublish notification
-    if (entity && this.realTimeNotificationService) {
-      try {
-        await this.realTimeNotificationService.notifyMessageUnpublished(id, entity.threadId);
-      } catch (error) {
-        console.error('Failed to send real-time notification for message unpublish:', error);
-      }
+    if (entity) {
+      await this.notifyRealTime('unpublished', entity);
     }
     
     return entity;
@@ -172,18 +230,21 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     const entity = await this.update(id, { deleted: true });
     
     // Send specific delete notification
-    if (entity && this.realTimeNotificationService) {
-      try {
-        await this.realTimeNotificationService.notifyMessageDeleted(id, entity.threadId);
-      } catch (error) {
-        console.error('Failed to send real-time notification for message delete:', error);
-      }
+    if (entity) {
+      await this.notifyRealTime('deleted', entity);
     }
     
     return entity;
   }
 
   async restore(id: string): Promise<IMessageEntity | null> {
-    return this.update(id, { deleted: false });
+    const entity = await this.update(id, { deleted: false });
+    
+    // Send restore notification
+    if (entity) {
+      await this.notifyRealTime('restored', entity);
+    }
+    
+    return entity;
   }
 }

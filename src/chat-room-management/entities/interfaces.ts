@@ -3,7 +3,7 @@ import { IEntityBaseProperties, IEntityMethodBaseProperties } from "@/shared/uti
 export enum RoomType {
   PUBLIC = 'public',
   PRIVATE = 'private',
-  DIRECT_MESSAGE = 'direct_message',
+  DIRECT_MESSAGE = 'direct-message',
   GROUP = 'group'
 }
 
@@ -27,33 +27,19 @@ export interface IRoomSettings {
 
 export interface IChatRoom extends IEntityBaseProperties {
   name: string;
-  description?: string;
-  contentThreadId: string; // Links to content thread which provides threadId for DO
-  communityId: string;
-  channelId?: string;
+  description: string;
+  organizationId: string | null; // Required for organization-room, null for direct-message
+  channelId: string | null; // Optional for organization-room, null for direct-message
   ownerId: string;
-  type: RoomType;
+  type: 'organization-room' | 'direct-message';
   status: RoomStatus;
-  isPrivate: boolean;
+  visibility: 'public' | 'private'; // Access control: public or private
   settings: IRoomSettings;
   participantCount: number;
-  lastActivityAt?: Date;
+  lastActivityAt: string; // ISO Date format
 }
 
 export interface IChatRoomEntity extends IEntityMethodBaseProperties<IChatRoom> {
-  name: string;
-  description?: string;
-  contentThreadId: string;
-  communityId: string;
-  channelId?: string;
-  ownerId: string;
-  type: RoomType;
-  status: RoomStatus;
-  isPrivate: boolean;
-  settings: IRoomSettings;
-  participantCount: number;
-  lastActivityAt?: Date;
-
   // Business methods
   archive(): void;
   activate(): void;
@@ -66,10 +52,10 @@ export interface IChatRoomEntity extends IEntityMethodBaseProperties<IChatRoom> 
   canAcceptNewParticipants(): boolean;
 }
 
-export interface IChatRoomInput extends Pick<IChatRoom, 'name' | 'communityId' | 'ownerId'> {
+export interface IChatRoomInput extends Pick<IChatRoom, 'name' | 'organizationId' | 'ownerId'> {
   description?: string;
   channelId?: string;
-  type?: RoomType;
-  isPrivate?: boolean;
+  type?: 'organization-room' | 'direct-message';
+  visibility?: 'public' | 'private';
   settings?: Partial<IRoomSettings>;
 }

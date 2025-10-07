@@ -1,5 +1,5 @@
-import { IBaseRepository } from "@/shared/interfaces/general";
-import { IMessage, IMessageEntity } from '../entities/interfaces';
+import { IBaseRepository } from "@/shared/utils/repository/interfaces.repository";
+import { IMessage } from '../entities/interfaces';
 import { MESSAGE_CONTENT_TYPES } from "@/shared/enums";
 
 export interface IMessageInput extends Pick<IMessage, 'text' | 'authorId' | 'threadId'> {

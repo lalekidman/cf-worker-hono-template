@@ -6,7 +6,7 @@ import {
   createRoomFromContentThreadSchema,
   chatRoomIdSchema,
   chatRoomContentThreadIdSchema,
-  chatRoomCommunityIdSchema,
+  chatRoomOrganizationIdSchema,
   chatRoomChannelIdSchema,
   chatRoomOwnerIdSchema,
   chatRoomSearchSchema,
@@ -46,22 +46,12 @@ export const chatRoomRouter = router({
       return entity.toObject();
     }),
 
-  getByContentThreadId: publicProcedure
-    .input(chatRoomContentThreadIdSchema)
+  getByOrganizationId: publicProcedure
+    .input(chatRoomOrganizationIdSchema)
     .query(async ({ input, ctx }) => {
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeChatRoomService();
-      const entity = await service.findByContentThreadId(input.contentThreadId);
-      if (!entity) throw new Error('Chat room not found for content thread');
-      return entity.toObject();
-    }),
-
-  getByCommunityId: publicProcedure
-    .input(chatRoomCommunityIdSchema)
-    .query(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeChatRoomService();
-      const entities = await service.findByCommunityId(input.communityId);
+      const entities = await service.findByOrganizationId(input.organizationId);
       return entities.map(entity => entity.toObject());
     }),
 
@@ -108,12 +98,12 @@ export const chatRoomRouter = router({
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeChatRoomService();
       const filters = input ? {
-        communityId: input.communityId,
+        organizationId: input.organizationId,
         channelId: input.channelId,
         ownerId: input.ownerId,
         type: input.type,
         status: input.status,
-        isPrivate: input.isPrivate,
+        visibility: input.visibility,
         hasActivity: input.hasActivity,
         search: input.search
       } : undefined;
@@ -135,12 +125,12 @@ export const chatRoomRouter = router({
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeChatRoomService();
       const filters = input ? {
-        communityId: input.communityId,
+        organizationId: input.organizationId,
         channelId: input.channelId,
         ownerId: input.ownerId,
         type: input.type,
         status: input.status,
-        isPrivate: input.isPrivate,
+        visibility: input.visibility,
         hasActivity: input.hasActivity,
         search: input.search
       } : undefined;

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 // Enums for validation
-export const roomTypeSchema = z.enum(['public', 'private', 'direct_message', 'group']);
+export const roomTypeSchema = z.enum(['organization-room', 'direct-message']);
 export const roomStatusSchema = z.enum(['active', 'archived', 'suspended']);
+export const roomVisibilitySchema = z.enum(['public', 'private']);
 
 // Room settings schema
 export const roomSettingsSchema = z.object({
@@ -26,18 +27,18 @@ export const chatRoomInsertDataSchema = z.object({
   description: z.string()
     .max(500, 'Description must be less than 500 characters')
     .trim()
-    .optional(),
-  communityId: z.string()
-    .min(1, 'Community ID is required')
-    .uuid('Community ID must be a valid UUID'),
+    .default(''),
+  organizationId: z.string()
+    .uuid('Organization ID must be a valid UUID')
+    .nullable(),
   channelId: z.string()
     .uuid('Channel ID must be a valid UUID')
-    .optional(),
+    .nullable(),
   ownerId: z.string()
     .min(1, 'Owner ID is required')
     .uuid('Owner ID must be a valid UUID'),
-  type: roomTypeSchema.optional().default('public'),
-  isPrivate: z.boolean().optional().default(false),
+  type: roomTypeSchema.optional().default('organization-room'),
+  visibility: roomVisibilitySchema.optional().default('public'),
   settings: roomSettingsSchema.optional(),
 });
 
@@ -53,7 +54,7 @@ export const chatRoomUpdateDataSchema = z.object({
     .trim()
     .optional(),
   type: roomTypeSchema.optional(),
-  isPrivate: z.boolean().optional(),
+  visibility: roomVisibilitySchema.optional(),
   settings: roomSettingsSchema.partial().optional(),
 });
 
@@ -76,12 +77,12 @@ export const createRoomFromContentThreadSchema = z.object({
 
 // Chat room filters schema
 export const chatRoomFiltersSchema = z.object({
-  communityId: z.string().uuid('Community ID must be a valid UUID').optional(),
+  organizationId: z.string().uuid('Organization ID must be a valid UUID').optional(),
   channelId: z.string().uuid('Channel ID must be a valid UUID').optional(),
   ownerId: z.string().uuid('Owner ID must be a valid UUID').optional(),
   type: roomTypeSchema.optional(),
   status: roomStatusSchema.optional(),
-  isPrivate: z.boolean().optional(),
+  visibility: roomVisibilitySchema.optional(),
   hasActivity: z.boolean().optional(),
   search: z.string().min(1).max(100).optional(),
 });
@@ -105,7 +106,7 @@ export const chatRoomListOptionsSchema = z.object({
 
 // Room discovery options schema
 export const roomDiscoveryOptionsSchema = z.object({
-  communityId: z.string().uuid('Community ID must be a valid UUID').optional(),
+  organizationId: z.string().uuid('Organization ID must be a valid UUID').optional(),
   channelId: z.string().uuid('Channel ID must be a valid UUID').optional(),
   includePrivate: z.boolean().optional().default(false),
   onlyActive: z.boolean().optional().default(true),
@@ -126,10 +127,10 @@ export const chatRoomContentThreadIdSchema = z.object({
     .uuid('Content thread ID must be a valid UUID'),
 });
 
-export const chatRoomCommunityIdSchema = z.object({
-  communityId: z.string()
-    .min(1, 'Community ID is required')
-    .uuid('Community ID must be a valid UUID'),
+export const chatRoomOrganizationIdSchema = z.object({
+  organizationId: z.string()
+    .min(1, 'Organization ID is required')
+    .uuid('Organization ID must be a valid UUID'),
 });
 
 export const chatRoomChannelIdSchema = z.object({
@@ -160,7 +161,7 @@ export type ChatRoomListOptions = z.infer<typeof chatRoomListOptionsSchema>;
 export type RoomDiscoveryOptions = z.infer<typeof roomDiscoveryOptionsSchema>;
 export type ChatRoomId = z.infer<typeof chatRoomIdSchema>;
 export type ChatRoomContentThreadId = z.infer<typeof chatRoomContentThreadIdSchema>;
-export type ChatRoomCommunityId = z.infer<typeof chatRoomCommunityIdSchema>;
+export type ChatRoomOrganizationId = z.infer<typeof chatRoomOrganizationIdSchema>;
 export type ChatRoomChannelId = z.infer<typeof chatRoomChannelIdSchema>;
 export type ChatRoomOwnerId = z.infer<typeof chatRoomOwnerIdSchema>;
 export type ChatRoomSearch = z.infer<typeof chatRoomSearchSchema>;
