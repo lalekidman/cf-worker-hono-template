@@ -5,14 +5,22 @@ export class DurableObjectNotificationService implements IRealTimeNotificationSe
   constructor(private readonly context: Context) {}
 
   async notifyMessageCreated(message: MessageNotificationData): Promise<void> {
-    await this.sendNotificationToDO(message.threadId, {
+    // Determine target ID based on location
+    const targetId = message.chatRoomId || message.channelId || message.threadId;
+    if (!targetId) return;
+
+    await this.sendNotificationToDO(targetId, {
       type: 'message_created',
       data: message
     });
   }
 
   async notifyMessageUpdated(message: MessageNotificationData): Promise<void> {
-    await this.sendNotificationToDO(message.threadId, {
+    // Determine target ID based on location
+    const targetId = message.chatRoomId || message.channelId || message.threadId;
+    if (!targetId) return;
+
+    await this.sendNotificationToDO(targetId, {
       type: 'message_updated',
       data: message
     });

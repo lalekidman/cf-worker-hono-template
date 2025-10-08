@@ -52,7 +52,7 @@ export class ContentThreadRepositoryService extends BaseRepositoryService<IConte
       .from(contentThreadTable)
       .where(eq(contentThreadTable.contentId, contentId))
       .limit(1);
-    
+
     return result.length > 0 ? this.mapResult(result[0]) : null;
   }
 }

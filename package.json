@@ -1,16 +1,19 @@
 {
-	"name": "template",
+	"name": "@fearlesslittle/messaging-service",
 	"version": "0.0.1",
-	"description": "my-hono-app is a simple hono app.",
+	"description": "messaging-service is a simple messaging service.",
 	"scripts": {
-		"dev": "wrangler dev --port 9002 --inspector-port 9331",
+		"dev": "wrangler dev --port 9007 --inspector-port 9339",
 		"deploy": "wrangler deploy --minify",
+		"build": "rm -rf ./dist && tsc -p tsconfig.build.json",
+		"prepublishOnly": "npm run build",
 		"typegen": "wrangler types --env-interface CloudflareBindings",
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "wrangler d1 execute spaces --local --file=./migrations/0000_lowly_wolverine.sql",
+		"db:execute:local": "wrangler d1 execute messaging-local --local",
 		"db:migrate:prod": "wrangler d1 execute spaces --remote --file=./migrations/0000_secret_groot.sql"
 	},
 	"dependencies": {
+		"@fearlesslittle/10x-client-lib": "^0.0.25",
 		"@hono/zod-validator": "^0.7.0",
 		"@trpc/server": "^11.4.3",
 		"drizzle-kit": "^0.31.2",

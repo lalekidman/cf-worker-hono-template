@@ -36,7 +36,6 @@ export const makeContentThreadEntity = (
 
     set title(value: string) {
       this._title = value;
-      this.markAsUpdated();
     }
 
     get channelId(): string {
@@ -48,7 +47,6 @@ export const makeContentThreadEntity = (
         throw new Error('Channel ID is required');
       }
       this._channelId = value;
-      this.markAsUpdated();
     }
 
     get communityId(): string {
@@ -60,7 +58,6 @@ export const makeContentThreadEntity = (
         throw new Error('Community ID is required');
       }
       this._communityId = value;
-      this.markAsUpdated();
     }
 
     get userId(): string {
@@ -72,7 +69,6 @@ export const makeContentThreadEntity = (
         throw new Error('User ID is required');
       }
       this._userId = value;
-      this.markAsUpdated();
     }
 
     get contentId(): string | undefined {
@@ -81,7 +77,6 @@ export const makeContentThreadEntity = (
 
     set contentId(value: string | undefined) {
       this._contentId = value;
-      this.markAsUpdated();
     }
 
     toObject(): IContentThread {

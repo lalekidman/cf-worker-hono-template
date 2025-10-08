@@ -1,4 +1,4 @@
-import { IContentThread, IContentThreadEntity, IContentThreadInput, makeContentThreadEntity } from "../entities";
+import { IContentThread, IContentThreadEntity, IContentThreadInput, ContentThreadEntity } from "../entities";
 import { BaseService } from "@/shared/utils/services/service";
 import { IContentThreadRepositoryService, ContentThreadFilters, ContentThreadListOptions } from "./interfaces";
 
@@ -6,17 +6,17 @@ export class ContentThreadService extends BaseService<IContentThread, IContentTh
   constructor(
     protected readonly serviceRepository: IContentThreadRepositoryService,
   ) {
-    super(makeContentThreadEntity({ generateId: () => crypto.randomUUID() }));
+    super(ContentThreadEntity);
   }
 
   async create(input: IContentThreadInput): Promise<IContentThreadEntity> {
-    const entity = new this.EntityClass(input);
-    
+    const entity = new ContentThreadEntity(input);
+
     const saved = await this.serviceRepository.insert(entity.toObject());
     if (!saved) {
       throw new Error('Failed to create content thread');
     }
-    
+
     return entity;
   }
 
@@ -32,7 +32,7 @@ export class ContentThreadService extends BaseService<IContentThread, IContentTh
     if (data.contentId !== undefined) entity.contentId = data.contentId;
 
     // Save to repository
-    const updated = await this.serviceRepository.update(id, entity.toObject());
+    const updated = await this.serviceRepository.updateById(id, entity.toObject());
     if (!updated) {
       throw new Error('Failed to update content thread');
     }
@@ -42,7 +42,7 @@ export class ContentThreadService extends BaseService<IContentThread, IContentTh
 
   async findById(id: string): Promise<IContentThreadEntity | null> {
     const data = await this.serviceRepository.findById(id);
-    return data ? new this.EntityClass(data) : null;
+    return data ? new ContentThreadEntity(data) : null;
   }
 
   async findByIdStrict(id: string): Promise<IContentThreadEntity> {
@@ -53,33 +53,42 @@ export class ContentThreadService extends BaseService<IContentThread, IContentTh
 
   async findByCommunityId(communityId: string): Promise<IContentThreadEntity[]> {
     const threads = await this.serviceRepository.findByCommunityId(communityId);
-    return threads.map(thread => new this.EntityClass(thread));
+    return threads.map(thread => new ContentThreadEntity(thread));
   }
 
   async findByChannelId(channelId: string): Promise<IContentThreadEntity[]> {
     const threads = await this.serviceRepository.findByChannelId(channelId);
-    return threads.map(thread => new this.EntityClass(thread));
+    return threads.map(thread => new ContentThreadEntity(thread));
   }
 
   async findByUserId(userId: string): Promise<IContentThreadEntity[]> {
     const threads = await this.serviceRepository.findByUserId(userId);
-    return threads.map(thread => new this.EntityClass(thread));
+    return threads.map(thread => new ContentThreadEntity(thread));
   }
 
   async findByContentId(contentId: string): Promise<IContentThreadEntity | null> {
     const thread = await this.serviceRepository.findByContentId(contentId);
-    return thread ? new this.EntityClass(thread) : null;
+    return thread ? new ContentThreadEntity(thread) : null;
+  }
+
+  async list(filters?: ContentThreadFilters, _options?: ContentThreadListOptions): Promise<IContentThreadEntity[]> {
+    // Simple implementation - return filtered results
+    if (filters?.communityId) {
+      return this.findByCommunityId(filters.communityId);
+    }
+    if (filters?.channelId) {
+      return this.findByChannelId(filters.channelId);
+    }
+    if (filters?.userId) {
+      return this.findByUserId(filters.userId);
+    }
+
+    // If no specific filters, return all via communityId query (needs at least one filter)
+    return [];
   }
 
   async delete(id: string): Promise<boolean> {
     return this.serviceRepository.deleteById(id);
-  }
-
-  async list(filters?: ContentThreadFilters, options?: ContentThreadListOptions): Promise<IContentThreadEntity[]> {
-    // This would need to be implemented based on the filters and options
-    // For now, returning all threads
-    const threads = await this.serviceRepository.find();
-    return threads.map(thread => new this.EntityClass(thread));
   }
 
   async count(filters?: ContentThreadFilters): Promise<number> {

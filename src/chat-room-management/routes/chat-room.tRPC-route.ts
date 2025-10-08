@@ -1,11 +1,10 @@
 import { router, publicProcedure, protectedProcedure } from '@/apps/integrations/trpc/trpc';
 import { ServiceFactory } from '@/apps/factories/service.factory';
+import { RoomStatus } from '../entities/interfaces';
 import {
   chatRoomInsertDataSchema,
   chatRoomUpdateDataSchema,
-  createRoomFromContentThreadSchema,
   chatRoomIdSchema,
-  chatRoomContentThreadIdSchema,
   chatRoomOrganizationIdSchema,
   chatRoomChannelIdSchema,
   chatRoomOwnerIdSchema,
@@ -23,15 +22,6 @@ export const chatRoomRouter = router({
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeChatRoomService();
       const entity = await service.create(input);
-      return entity.toObject();
-    }),
-
-  createFromContentThread: protectedProcedure
-    .input(createRoomFromContentThreadSchema)
-    .mutation(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeChatRoomService();
-      const entity = await service.createFromContentThread(input);
       return entity.toObject();
     }),
 
@@ -102,7 +92,7 @@ export const chatRoomRouter = router({
         channelId: input.channelId,
         ownerId: input.ownerId,
         type: input.type,
-        status: input.status,
+        status: input.status as RoomStatus | undefined,
         visibility: input.visibility,
         hasActivity: input.hasActivity,
         search: input.search
@@ -129,7 +119,7 @@ export const chatRoomRouter = router({
         channelId: input.channelId,
         ownerId: input.ownerId,
         type: input.type,
-        status: input.status,
+        status: input.status as RoomStatus | undefined,
         visibility: input.visibility,
         hasActivity: input.hasActivity,
         search: input.search
@@ -144,7 +134,19 @@ export const chatRoomRouter = router({
       const { id, ...updateData } = input;
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeChatRoomService();
-      const entity = await service.update(id, updateData);
+      const entity = await service.update(id, {
+        ...updateData,
+        settings: updateData.settings ? {
+          allowGuestAccess: updateData.settings.allowGuestAccess ?? false,
+          enableTypingIndicators: updateData.settings.enableTypingIndicators ?? true,
+          enableReadReceipts: updateData.settings.enableReadReceipts ?? true,
+          allowFileUploads: updateData.settings.allowFileUploads ?? true,
+          allowLinks: updateData.settings.allowLinks ?? true,
+          enableNotifications: updateData.settings.enableNotifications ?? true,
+          muteNotifications: updateData.settings.muteNotifications ?? false,
+          ...updateData.settings
+        } : undefined
+      });
       if (!entity) throw new Error('Chat room not found');
       return entity.toObject();
     }),

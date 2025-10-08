@@ -1,4 +1,4 @@
-import { IBaseRepository } from "@/shared/interfaces/general";
+import { IBaseRepository } from "@/shared/interfaces/base.repository.interface";
 import { IContentThread, IContentThreadEntity, IContentThreadInput } from '../entities/interfaces';
 
 export interface IContentThreadRepositoryService extends IBaseRepository<IContentThread> {

@@ -14,6 +14,25 @@
 	"observability": {
 		"enabled": true
 	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "messaging-local",
+			"database_id": "45b4a71b-9b12-4835-8eb0-a53428b11826"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "JWT_AUTH_KV",
+			"id": "69214c4210384966913ba169e5518ebf",
+		}
+	],
+	"services": [
+		{
+			"binding": "AUTH_SERVICE",
+			"service": "auth-service"
+		}
+	],
 	"durable_objects": {
 		"bindings": [
 			{
@@ -26,8 +45,8 @@
 	"vars": {
 		"NODE_ENV":"local",
 		"BASE_URL": "http://localhost:8787",
-		"URL_PATH_PREFIX": "",
-		"DROP_FIRST_SEGMENT": "false"
+		"URL_PATH_PREFIX": "messaging",
+		"DROP_FIRST_SEGMENT": "true"
 	},
 	"env": {
 		"dev": {

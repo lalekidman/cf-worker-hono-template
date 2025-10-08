@@ -52,9 +52,10 @@ export interface IChatRoomEntity extends IEntityMethodBaseProperties<IChatRoom> 
   canAcceptNewParticipants(): boolean;
 }
 
-export interface IChatRoomInput extends Pick<IChatRoom, 'name' | 'organizationId' | 'ownerId'> {
+export interface IChatRoomInput extends Pick<IChatRoom, 'name' | 'ownerId'> {
+  organizationId?: string | null;
   description?: string;
-  channelId?: string;
+  channelId?: string | null;
   type?: 'organization-room' | 'direct-message';
   visibility?: 'public' | 'private';
   settings?: Partial<IRoomSettings>;

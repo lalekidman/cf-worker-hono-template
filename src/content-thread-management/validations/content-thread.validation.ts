@@ -55,7 +55,7 @@ export const contentThreadListOptionsSchema = z.object({
     .int('Offset must be an integer')
     .min(0, 'Offset must be non-negative')
     .optional(),
-  orderBy: z.enum(['createdAt', 'updatedAt', 'title']).optional(),
+  orderBy: z.enum(['createdAt', 'updatedAt']).optional(),
   orderDirection: z.enum(['asc', 'desc']).optional(),
 });
 

@@ -1,30 +1,41 @@
 import { z } from 'zod';
 import { MESSAGE_CONTENT_TYPES } from '@/shared/enums';
 
+// Message location schema
+export const messageLocationSchema = z.enum(['organization-channel', 'chat-room', 'direct-message']);
+
 export const messageInsertDataSchema = z.object({
-  text: z.string()
-    .min(1, 'Message text is required')
-    .max(10000, 'Message text must be less than 10000 characters')
-    .trim(),
-  json: z.any().optional(),
+  content: z.string()
+    .min(1, 'Message content is required')
+    .max(50000, 'Message content must be less than 50000 characters'),
   contentType: z.nativeEnum(MESSAGE_CONTENT_TYPES).optional().default(MESSAGE_CONTENT_TYPES.REGULAR),
-  authorId: z.string()
-    .min(1, 'Author ID is required')
-    .uuid('Author ID must be a valid UUID'),
-  threadId: z.string()
-    .min(1, 'Thread ID is required')
-    .uuid('Thread ID must be a valid UUID'),
-  parentId: z.string().uuid('Parent ID must be a valid UUID').optional(),
+
+  // Message location
+  location: messageLocationSchema,
+
+  // Location-specific fields
+  organizationId: z.string().uuid('Organization ID must be a valid UUID').nullable().optional(),
+  channelId: z.string().uuid('Channel ID must be a valid UUID').nullable().optional(),
+  chatRoomId: z.string().uuid('Chat Room ID must be a valid UUID').nullable().optional(),
+  threadId: z.string().uuid('Thread ID must be a valid UUID').nullable().optional(),
+
+  // Optional metadata for streaming, AI, etc.
+  metadata: z.record(z.any()).nullable().optional(),
+
+  // Attachments (file URLs, image URLs, etc.)
+  attachments: z.array(z.string().url('Each attachment must be a valid URL')).optional().default([]),
+
+  parentId: z.string().uuid('Parent ID must be a valid UUID').nullable().optional(),
 });
 
 export const messageUpdateDataSchema = z.object({
-  text: z.string()
-    .min(1, 'Message text is required')
-    .max(10000, 'Message text must be less than 10000 characters')
-    .trim()
+  content: z.string()
+    .min(1, 'Message content is required')
+    .max(50000, 'Message content must be less than 50000 characters')
     .optional(),
-  json: z.any().optional(),
   contentType: z.nativeEnum(MESSAGE_CONTENT_TYPES).optional(),
+  metadata: z.record(z.any()).nullable().optional(),
+  attachments: z.array(z.string().url('Each attachment must be a valid URL')).optional(),
   published: z.boolean().optional(),
   edited: z.boolean().optional(),
   deleted: z.boolean().optional(),
@@ -48,6 +59,10 @@ export const messageListOptionsSchema = z.object({
 
 export const messageFiltersSchema = z.object({
   authorId: z.string().uuid('Author ID must be a valid UUID').optional(),
+  location: messageLocationSchema.optional(),
+  organizationId: z.string().uuid('Organization ID must be a valid UUID').optional(),
+  channelId: z.string().uuid('Channel ID must be a valid UUID').optional(),
+  chatRoomId: z.string().uuid('Chat Room ID must be a valid UUID').optional(),
   threadId: z.string().uuid('Thread ID must be a valid UUID').optional(),
   parentId: z.string().uuid('Parent ID must be a valid UUID').optional(),
   contentType: z.nativeEnum(MESSAGE_CONTENT_TYPES).optional(),
@@ -80,6 +95,33 @@ export const messageParentIdSchema = z.object({
     .uuid('Parent ID must be a valid UUID'),
 });
 
+export const messageChatRoomIdSchema = z.object({
+  chatRoomId: z.string()
+    .min(1, 'Chat Room ID is required')
+    .uuid('Chat Room ID must be a valid UUID'),
+});
+
+export const messageOrganizationIdSchema = z.object({
+  organizationId: z.string()
+    .min(1, 'Organization ID is required')
+    .uuid('Organization ID must be a valid UUID'),
+});
+
+export const messageChannelIdSchema = z.object({
+  channelId: z.string()
+    .min(1, 'Channel ID is required')
+    .uuid('Channel ID must be a valid UUID'),
+});
+
+export const messageOrganizationChannelSchema = z.object({
+  organizationId: z.string()
+    .min(1, 'Organization ID is required')
+    .uuid('Organization ID must be a valid UUID'),
+  channelId: z.string()
+    .min(1, 'Channel ID is required')
+    .uuid('Channel ID must be a valid UUID'),
+});
+
 export type MessageInsertData = z.infer<typeof messageInsertDataSchema>;
 export type MessageUpdateData = z.infer<typeof messageUpdateDataSchema>;
 export type MessageListOptions = z.infer<typeof messageListOptionsSchema>;
@@ -88,3 +130,7 @@ export type MessageId = z.infer<typeof messageIdSchema>;
 export type MessageThreadId = z.infer<typeof messageThreadIdSchema>;
 export type MessageAuthorId = z.infer<typeof messageAuthorIdSchema>;
 export type MessageParentId = z.infer<typeof messageParentIdSchema>;
+export type MessageChatRoomId = z.infer<typeof messageChatRoomIdSchema>;
+export type MessageOrganizationId = z.infer<typeof messageOrganizationIdSchema>;
+export type MessageChannelId = z.infer<typeof messageChannelIdSchema>;
+export type MessageOrganizationChannel = z.infer<typeof messageOrganizationChannelSchema>;

@@ -5,10 +5,9 @@ import { chatRoomTable } from "../schemas/chat-room.schema";
 import { eq, and, desc, asc, or, like, isNull, isNotNull } from 'drizzle-orm';
 
 export interface IChatRoomRepositoryService {
-  findByCommunityId(communityId: string): Promise<IChatRoom[]>;
+  findByOrganizationId(organizationId: string): Promise<IChatRoom[]>;
   findByChannelId(channelId: string): Promise<IChatRoom[]>;
   findByOwnerId(ownerId: string): Promise<IChatRoom[]>;
-  findByContentThreadId(contentThreadId: string): Promise<IChatRoom | null>;
   findByType(type: string): Promise<IChatRoom[]>;
   findByStatus(status: string): Promise<IChatRoom[]>;
   findActiveRooms(): Promise<IChatRoom[]>;
@@ -16,7 +15,7 @@ export interface IChatRoomRepositoryService {
   findPrivateRoomsByUser(userId: string): Promise<IChatRoom[]>;
   searchByName(searchTerm: string): Promise<IChatRoom[]>;
   findMostActiveRooms(limit?: number): Promise<IChatRoom[]>;
-  findRecentlyActiveRooms(communityId?: string, limit?: number): Promise<IChatRoom[]>;
+  findRecentlyActiveRooms(organizationId?: string, limit?: number): Promise<IChatRoom[]>;
 }
 
 export class ChatRoomRepositoryService extends BaseRepositoryService<IChatRoom> implements IChatRoomRepositoryService {
@@ -24,13 +23,13 @@ export class ChatRoomRepositoryService extends BaseRepositoryService<IChatRoom> 
     super(db, chatRoomTable);
   }
 
-  async findByCommunityId(communityId: string): Promise<IChatRoom[]> {
+  async findByOrganizationId(organizationId: string): Promise<IChatRoom[]> {
     const result = await this.db
       .select()
       .from(chatRoomTable)
-      .where(eq(chatRoomTable.communityId, communityId))
+      .where(eq(chatRoomTable.organizationId, organizationId))
       .orderBy(desc(chatRoomTable.lastActivityAt));
-    
+
     return result.map(this.mapResult).filter(Boolean) as IChatRoom[];
   }
 
@@ -52,16 +51,6 @@ export class ChatRoomRepositoryService extends BaseRepositoryService<IChatRoom> 
       .orderBy(desc(chatRoomTable.createdAt));
     
     return result.map(this.mapResult).filter(Boolean) as IChatRoom[];
-  }
-
-  async findByContentThreadId(contentThreadId: string): Promise<IChatRoom | null> {
-    const result = await this.db
-      .select()
-      .from(chatRoomTable)
-      .where(eq(chatRoomTable.contentThreadId, contentThreadId))
-      .limit(1);
-    
-    return result.length > 0 ? this.mapResult(result[0]) : null;
   }
 
   async findByType(type: string): Promise<IChatRoom[]> {
@@ -101,11 +90,11 @@ export class ChatRoomRepositoryService extends BaseRepositoryService<IChatRoom> 
       .where(
         and(
           eq(chatRoomTable.status, 'active'),
-          eq(chatRoomTable.isPrivate, false)
+          eq(chatRoomTable.visibility, 'public')
         )
       )
       .orderBy(desc(chatRoomTable.lastActivityAt));
-    
+
     return result.map(this.mapResult).filter(Boolean) as IChatRoom[];
   }
 
@@ -116,12 +105,12 @@ export class ChatRoomRepositoryService extends BaseRepositoryService<IChatRoom> 
       .where(
         and(
           eq(chatRoomTable.status, 'active'),
-          eq(chatRoomTable.isPrivate, true),
+          eq(chatRoomTable.visibility, 'private'),
           eq(chatRoomTable.ownerId, userId) // You might want to extend this to check participants
         )
       )
       .orderBy(desc(chatRoomTable.lastActivityAt));
-    
+
     return result.map(this.mapResult).filter(Boolean) as IChatRoom[];
   }
 
@@ -150,23 +139,23 @@ export class ChatRoomRepositoryService extends BaseRepositoryService<IChatRoom> 
       .where(
         and(
           eq(chatRoomTable.status, 'active'),
-          eq(chatRoomTable.isPrivate, false)
+          eq(chatRoomTable.visibility, 'public')
         )
       )
       .orderBy(desc(chatRoomTable.participantCount), desc(chatRoomTable.lastActivityAt))
       .limit(limit);
-    
+
     return result.map(this.mapResult).filter(Boolean) as IChatRoom[];
   }
 
-  async findRecentlyActiveRooms(communityId?: string, limit: number = 50): Promise<IChatRoom[]> {
+  async findRecentlyActiveRooms(organizationId?: string, limit: number = 50): Promise<IChatRoom[]> {
     const whereConditions = [
       eq(chatRoomTable.status, 'active'),
       isNotNull(chatRoomTable.lastActivityAt)
     ];
 
-    if (communityId) {
-      whereConditions.push(eq(chatRoomTable.communityId, communityId));
+    if (organizationId) {
+      whereConditions.push(eq(chatRoomTable.organizationId, organizationId));
     }
 
     const result = await this.db
@@ -175,7 +164,7 @@ export class ChatRoomRepositoryService extends BaseRepositoryService<IChatRoom> 
       .where(and(...whereConditions))
       .orderBy(desc(chatRoomTable.lastActivityAt))
       .limit(limit);
-    
+
     return result.map(this.mapResult).filter(Boolean) as IChatRoom[];
   }
 }

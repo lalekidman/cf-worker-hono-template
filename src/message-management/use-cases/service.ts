@@ -1,6 +1,6 @@
 import { IMessage, IMessageEntity, MessageEntity } from "../entities";
 import { BaseService } from "@/shared/utils/services/service";
-import { IMessageInput, IMessageUpdate, IMessageRepositoryService, MessageFilters, MessageListOptions } from "./interfaces";
+import { IMessageInput, IMessageUpdate, IMessageRepositoryService } from "./interfaces";
 import { IRealTimeNotificationService, MessageNotificationData } from "@/shared/interfaces";
 
 interface NotificationOptions {
@@ -66,7 +66,7 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
 
   private async executeNotification(
     operation: NotificationOperation,
-    entity: IMessageEntity,
+    _entity: IMessageEntity,
     notificationData: MessageNotificationData
   ): Promise<void> {
     switch (operation) {
@@ -74,12 +74,6 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
         return this.realTimeNotificationService!.notifyMessageCreated(notificationData);
       case 'updated':
         return this.realTimeNotificationService!.notifyMessageUpdated(notificationData);
-      case 'published':
-        return this.realTimeNotificationService!.notifyMessagePublished(entity.id, entity.threadId);
-      case 'unpublished':
-        return this.realTimeNotificationService!.notifyMessageUnpublished(entity.id, entity.threadId);
-      case 'deleted':
-        return this.realTimeNotificationService!.notifyMessageDeleted(entity.id, entity.threadId);
       default:
         throw new Error(`Unknown notification operation: ${operation}`);
     }
@@ -116,13 +110,9 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
   async create(input: IMessageInput): Promise<IMessageEntity> {
     const entity = new MessageEntity({
       ...input,
-      published: false, // Messages start unpublished
-      edited: false,
-      deleted: false,
-      publishedAt: 0,
-      deletedAt: 0,
+      attachments: input.attachments || [],
     });
-    
+
     const saved = await this.serviceRepository.insert(entity.toObject());
     if (!saved) {
       throw new Error('Failed to create message');
@@ -130,7 +120,7 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
 
     // Send real-time notification
     await this.notifyRealTime('created', entity);
-    
+
     return entity;
   }
 
@@ -139,9 +129,10 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     if (!entity) return null;
 
     // Update entity properties
-    if (data.text !== undefined) entity.text = data.text;
-    if (data.json !== undefined) entity.json = data.json;
+    if (data.content !== undefined) entity.content = data.content;
     if (data.contentType !== undefined) entity.contentType = data.contentType;
+    if (data.metadata !== undefined) entity.metadata = data.metadata;
+    if (data.attachments !== undefined) entity.attachments = data.attachments;
     if (data.published !== undefined) {
       data.published ? entity.publish() : entity.unpublish();
     }
@@ -153,7 +144,7 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     }
 
     // Save to repository
-    const updated = await this.serviceRepository.update(id, entity.toObject());
+    const updated = await this.serviceRepository.updateById(id, entity.toObject());
     if (!updated) {
       throw new Error('Failed to update message');
     }
@@ -198,6 +189,22 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
   async findReplies(parentId: string): Promise<IMessageEntity[]> {
     const messages = await this.serviceRepository.findReplies(parentId);
     return messages.map(message => new MessageEntity(message));
+  }
+
+  // Location-based query methods
+  async findByChatRoomId(chatRoomId: string): Promise<IMessageEntity[]> {
+    const messages = await this.serviceRepository.findByChatRoomId(chatRoomId);
+    return messages.map((message: IMessage) => new MessageEntity(message));
+  }
+
+  async findByOrganizationChannel(organizationId: string, channelId: string): Promise<IMessageEntity[]> {
+    const messages = await this.serviceRepository.findByOrganizationChannel(organizationId, channelId);
+    return messages.map((message: IMessage) => new MessageEntity(message));
+  }
+
+  async findByLocation(location: string): Promise<IMessageEntity[]> {
+    const messages = await this.serviceRepository.findByLocation(location);
+    return messages.map((message: IMessage) => new MessageEntity(message));
   }
 
   async markAsEdited(id: string): Promise<IMessageEntity | null> {

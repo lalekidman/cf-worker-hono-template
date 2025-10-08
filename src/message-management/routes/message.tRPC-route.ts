@@ -7,6 +7,8 @@ import {
   messageThreadIdSchema,
   messageAuthorIdSchema,
   messageParentIdSchema,
+  messageChatRoomIdSchema,
+  messageOrganizationChannelSchema,
   messageFiltersSchema,
   messageListOptionsSchema
 } from '../validations';
@@ -15,9 +17,13 @@ export const messageRouter = router({
   create: protectedProcedure
     .input(messageInsertDataSchema)
     .mutation(async ({ input, ctx }) => {
+      const user = ctx.c.get('user');
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeMessageService();
-      const entity = await service.create(input);
+      const entity = await service.create({
+        ...input,
+        authorId: user?.id,
+      });
       return entity.toObject();
     }),
 
@@ -75,6 +81,25 @@ export const messageRouter = router({
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeMessageService();
       const entities = await service.findPublishedByThreadId(input.threadId);
+      return entities.map(entity => entity.toObject());
+    }),
+
+  // Location-based endpoints
+  getByChatRoomId: publicProcedure
+    .input(messageChatRoomIdSchema)
+    .query(async ({ input, ctx }) => {
+      const factory = new ServiceFactory(ctx.c);
+      const service = factory.makeMessageService();
+      const entities = await service.findByChatRoomId(input.chatRoomId);
+      return entities.map(entity => entity.toObject());
+    }),
+
+  getByOrganizationChannel: publicProcedure
+    .input(messageOrganizationChannelSchema)
+    .query(async ({ input, ctx }) => {
+      const factory = new ServiceFactory(ctx.c);
+      const service = factory.makeMessageService();
+      const entities = await service.findByOrganizationChannel(input.organizationId, input.channelId);
       return entities.map(entity => entity.toObject());
     }),
 

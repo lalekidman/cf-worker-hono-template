@@ -1,4 +1,4 @@
-import { IBaseRepository } from "@/shared/interfaces/general";
+import { IBaseRepository } from "@/shared/interfaces/base.repository.interface";
 import { IChatRoom, IChatRoomEntity, IChatRoomInput, RoomStatus } from '../entities/interfaces';
 
 export interface IChatRoomRepositoryService extends IBaseRepository<IChatRoom> {

@@ -8,5 +8,8 @@ export enum MESSAGE_CONTENT_TYPES {
   AUDIO = 'audio',
   LINK = 'link',
   POLL = 'poll',
+  CODE_BLOCK = 'code-block',
+  AI_RESPONSE = 'ai-response',
+  AI_STREAMING = 'ai-streaming',
   SYSTEM = 'system',
 }

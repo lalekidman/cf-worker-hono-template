@@ -7,8 +7,6 @@
   },
   "include": [
     "src/exports.ts",
-    "src/validations/**/*",
-    "src/entities/**/*",
   ],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"]
 }
