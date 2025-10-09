@@ -37,11 +37,16 @@
 		"bindings": [
 			{
 				"name": "MESSAGE_ROOM_DO",
-				"class_name": "MessageRoomDO",
-				"script_name": "messaging-service"
+				"class_name": "MessageRoomDO"
 			}
 		]
 	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_classes": ["MessageRoomDO"]
+		}
+	],
 	"vars": {
 		"NODE_ENV":"local",
 		"BASE_URL": "http://localhost:8787",

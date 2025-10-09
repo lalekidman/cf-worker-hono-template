@@ -1,4 +1,4 @@
-import { AdditionalConditions, Connection, RelayPaginationArgs, RelayPaginationOptions } from "../utils/pagination";
+import { AdditionalConditions } from "../utils/pagination";
 
 export interface IBaseRepository<T> {
   // Query methods
@@ -13,7 +13,7 @@ export interface IBaseRepository<T> {
 
   // listRelay(
   //   paginationArgs: RelayPaginationArgs,
-  //   options: RelayPaginationOptions,
-  //   additionalConditions: AdditionalConditions<T>[]
+  //   options?: RelayPaginationOptions,
+  //   additionalConditions?: AdditionalConditions<T>[]
   // ): Promise<Connection<T>>;
 }

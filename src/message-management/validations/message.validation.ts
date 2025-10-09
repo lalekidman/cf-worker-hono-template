@@ -122,6 +122,20 @@ export const messageOrganizationChannelSchema = z.object({
     .uuid('Channel ID must be a valid UUID'),
 });
 
+// Relay pagination schema
+export const relayPaginationArgsSchema = z.object({
+  first: z.number().int().min(1).max(100).optional(),
+  after: z.string().optional(),
+  last: z.number().int().min(1).max(100).optional(),
+  before: z.string().optional(),
+  orderBy: z.enum(['asc', 'desc']).optional(),
+});
+
+export const messageListRelaySchema = z.object({
+  paginationArgs: relayPaginationArgsSchema.optional(),
+  filters: messageFiltersSchema.optional(),
+});
+
 export type MessageInsertData = z.infer<typeof messageInsertDataSchema>;
 export type MessageUpdateData = z.infer<typeof messageUpdateDataSchema>;
 export type MessageListOptions = z.infer<typeof messageListOptionsSchema>;
@@ -134,3 +148,4 @@ export type MessageChatRoomId = z.infer<typeof messageChatRoomIdSchema>;
 export type MessageOrganizationId = z.infer<typeof messageOrganizationIdSchema>;
 export type MessageChannelId = z.infer<typeof messageChannelIdSchema>;
 export type MessageOrganizationChannel = z.infer<typeof messageOrganizationChannelSchema>;
+export type MessageListRelay = z.infer<typeof messageListRelaySchema>;

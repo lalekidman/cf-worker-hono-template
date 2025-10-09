@@ -10,8 +10,36 @@ import {
   messageChatRoomIdSchema,
   messageOrganizationChannelSchema,
   messageFiltersSchema,
-  messageListOptionsSchema
+  messageListOptionsSchema,
+  messageListRelaySchema,
+  MessageFilters
 } from '../validations';
+
+/**
+ * Generate a target ID for Durable Object routing based on message location and filters
+ * @param filters Message filters containing location and ID fields
+ * @returns Target ID string or null if not routable to DO
+ */
+function makeTargetId(filters: MessageFilters): string | null {
+  if (filters.location === 'organization-channel' && filters.organizationId && filters.channelId) {
+    // For organization-channel: organizationId::channelId
+    return `${filters.location}::${filters.organizationId}::${filters.channelId}`;
+  } else if (filters.location === 'chat-room' && filters.chatRoomId) {
+    // For chat-room: chatRoomId
+    return `${filters.location}::${filters.chatRoomId}`;
+  } else if (filters.location === 'direct-message' && filters.threadId) {
+    // For direct-message: threadId
+    return `${filters.location}::${filters.threadId}`;
+  } else if (filters.chatRoomId) {
+    // Backward compatibility: if only chatRoomId is provided without location
+    return `${filters.location}::${filters.chatRoomId}`;
+  } else if (filters.threadId) {
+    // Backward compatibility: if only threadId is provided without location
+    return `${filters.location}::${filters.threadId}`;
+  }
+
+  return null;
+}
 
 export const messageRouter = router({
   create: protectedProcedure
@@ -151,5 +179,64 @@ export const messageRouter = router({
       const entity = await service.restore(input.id);
       if (!entity) throw new Error('Message not found');
       return entity.toObject();
+    }),
+
+  listRelay: publicProcedure
+    .input(messageListRelaySchema.optional())
+    .query(async ({ input, ctx }) => {
+      const filters = input?.filters || {};
+      const paginationArgs = input?.paginationArgs || {};
+
+      // Generate target ID for Durable Object routing based on location
+      const targetId = makeTargetId(filters);
+
+      // If we have a targetId, use the MessageRoomDO for fast in-memory access
+      if (targetId) {
+        try {
+          // Get Durable Object instance for this room/thread
+          const durableObjectId = ctx.c.env.MESSAGE_ROOM_DO.idFromName(targetId);
+          const stub = ctx.c.env.MESSAGE_ROOM_DO.get(durableObjectId);
+
+          // Build query parameters
+          const params = new URLSearchParams();
+          params.set('targetId', targetId); // Pass targetId for D1 loading
+          if (paginationArgs.first) params.set('first', String(paginationArgs.first));
+          if (paginationArgs.after) params.set('after', paginationArgs.after);
+          if (paginationArgs.last) params.set('last', String(paginationArgs.last));
+          if (paginationArgs.before) params.set('before', paginationArgs.before);
+          if (paginationArgs.orderBy) params.set('orderBy', paginationArgs.orderBy);
+          if (filters.authorId) params.set('authorId', filters.authorId);
+          if (filters.contentType) params.set('contentType', filters.contentType);
+          if (filters.published !== undefined) params.set('published', String(filters.published));
+
+          // Fetch from Durable Object
+          const response = await stub.fetch(`http://do/messages?${params.toString()}`);
+
+          if (!response. ok) {
+            throw new Error(`Durable Object responded with status ${response.status}`);
+          }
+
+          const connection = await response.json();
+          return connection;
+        } catch (error) {
+          console.error('[listRelay] Error fetching from Durable Object, falling back to D1:', error);
+          // Fall through to D1 query on error
+        }
+      }
+
+      // Fallback to D1 database query for:
+      // - Queries without chatRoomId/threadId
+      // - Queries with other filters (organizationId, channelId, location)
+      // - When Durable Object fails
+      const factory = new ServiceFactory(ctx.c);
+      const service = factory.makeMessageService();
+      const connection = await service.listRelay(paginationArgs, filters);
+      return {
+        ...connection,
+        edges: connection.edges.map(edge => ({
+          ...edge,
+          node: edge.node.toObject()
+        }))
+      };
     }),
 });

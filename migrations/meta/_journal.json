@@ -15,6 +15,13 @@
       "when": 1759912018953,
       "tag": "0001_fearless_snowbird",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1760017783546,
+      "tag": "0002_tricky_firelord",
+      "breakpoints": true
     }
   ]
 }

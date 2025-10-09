@@ -10,7 +10,7 @@ export interface WebSocketUser {
 // WebSocket message types
 export interface WebSocketMessage {
   id?: string;
-  type: 'message' | 'system' | 'user_joined' | 'user_left' | 'typing' | 'stop_typing' | 'error' | 'ack';
+  type: 'message' | 'system' | 'user_joined' | 'user_left' | 'typing' | 'stop_typing' | 'error' | 'ack' | 'list_messages' | 'messages_list' | 'message_updated' | 'message_deleted' | 'message_published' | 'message_unpublished';
   data: any;
   timestamp: number;
   userId?: string;

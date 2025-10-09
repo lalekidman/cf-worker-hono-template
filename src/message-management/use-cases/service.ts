@@ -1,7 +1,8 @@
 import { IMessage, IMessageEntity, MessageEntity } from "../entities";
 import { BaseService } from "@/shared/utils/services/service";
-import { IMessageInput, IMessageUpdate, IMessageRepositoryService } from "./interfaces";
+import { IMessageInput, IMessageUpdate, IMessageRepositoryService, MessageFilters } from "./interfaces";
 import { IRealTimeNotificationService, MessageNotificationData } from "@/shared/interfaces";
+import { Connection, RelayPaginationArgs, RelayPaginationOptions } from "@/shared/utils/pagination";
 
 interface NotificationOptions {
   timeout?: number;
@@ -112,6 +113,11 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
       ...input,
       attachments: input.attachments || [],
     });
+
+    // will add more here like sanitized the text or moderate the content to avoid any harmful content
+    // if the content is harmful, keep it unpublished
+    // if the content is not harmful, publish it
+    entity.publish();
 
     const saved = await this.serviceRepository.insert(entity.toObject());
     if (!saved) {
@@ -246,12 +252,28 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
 
   async restore(id: string): Promise<IMessageEntity | null> {
     const entity = await this.update(id, { deleted: false });
-    
+
     // Send restore notification
     if (entity) {
       await this.notifyRealTime('restored', entity);
     }
-    
+
     return entity;
+  }
+
+  async listRelay(
+    paginationArgs: RelayPaginationArgs,
+    filters?: MessageFilters,
+    options?: RelayPaginationOptions
+  ): Promise<Connection<IMessageEntity>> {
+    const connection = await this.serviceRepository.listRelay(paginationArgs, filters, options);
+
+    return {
+      ...connection,
+      edges: connection.edges.map(edge => ({
+        ...edge,
+        node: new MessageEntity(edge.node)
+      }))
+    };
   }
 }

@@ -16,6 +16,17 @@ export class ChatRoomService extends BaseService<IChatRoom, IChatRoomEntity> {
   }
 
   async create(input: IChatRoomInput): Promise<IChatRoomEntity> {
+    const defaultSettings = {
+      allowGuestAccess: false,
+      enableTypingIndicators: true,
+      enableReadReceipts: true,
+      allowFileUploads: true,
+      allowLinks: true,
+      enableNotifications: true,
+      muteNotifications: false,
+      ...input.settings
+    };
+
     const entity = this.toEntity({
       ...input,
       participantCount: 1, // Owner starts as first participant
@@ -24,6 +35,7 @@ export class ChatRoomService extends BaseService<IChatRoom, IChatRoomEntity> {
       visibility: input.visibility || 'public',
       description: input.description || '',
       lastActivityAt: new Date().toISOString(),
+      settings: defaultSettings,
     })!;
 
     // const saved = await this.serviceRepository.insert(entity.toObject());
