@@ -24,7 +24,10 @@ export const makeMessageEntity = (
     private _deletedAt: string | null = null;
 
     constructor(data?: Partial<IMessage>) {
-      super(data);
+      super({
+        ...data,
+        createdBy: data?.authorId || 'system',
+      });
       if (data) {
         const {
           content,

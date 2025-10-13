@@ -12,6 +12,7 @@ import {
   messageFiltersSchema,
   messageListOptionsSchema,
   messageListRelaySchema,
+  messageStatusQuerySchema,
   MessageFilters
 } from '../validations';
 
@@ -76,58 +77,12 @@ export const messageRouter = router({
       return entity.toObject();
     }),
 
-  getByThreadId: publicProcedure
-    .input(messageThreadIdSchema)
-    .query(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeMessageService();
-      const entities = await service.findByThreadId(input.threadId);
-      return entities.map(entity => entity.toObject());
-    }),
-
-  getByAuthorId: protectedProcedure
-    .input(messageAuthorIdSchema)
-    .query(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeMessageService();
-      const entities = await service.findByAuthorId(input.authorId);
-      return entities.map(entity => entity.toObject());
-    }),
-
   getReplies: publicProcedure
     .input(messageParentIdSchema)
     .query(async ({ input, ctx }) => {
       const factory = new ServiceFactory(ctx.c);
       const service = factory.makeMessageService();
       const entities = await service.findReplies(input.parentId);
-      return entities.map(entity => entity.toObject());
-    }),
-
-  getPublishedByThreadId: publicProcedure
-    .input(messageThreadIdSchema)
-    .query(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeMessageService();
-      const entities = await service.findPublishedByThreadId(input.threadId);
-      return entities.map(entity => entity.toObject());
-    }),
-
-  // Location-based endpoints
-  getByChatRoomId: publicProcedure
-    .input(messageChatRoomIdSchema)
-    .query(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeMessageService();
-      const entities = await service.findByChatRoomId(input.chatRoomId);
-      return entities.map(entity => entity.toObject());
-    }),
-
-  getByOrganizationChannel: publicProcedure
-    .input(messageOrganizationChannelSchema)
-    .query(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeMessageService();
-      const entities = await service.findByOrganizationChannel(input.organizationId, input.channelId);
       return entities.map(entity => entity.toObject());
     }),
 
@@ -161,7 +116,7 @@ export const messageRouter = router({
       return entity.toObject();
     }),
 
-  softDelete: protectedProcedure
+  delete: protectedProcedure
     .input(messageIdSchema)
     .mutation(async ({ input, ctx }) => {
       const factory = new ServiceFactory(ctx.c);
@@ -238,5 +193,31 @@ export const messageRouter = router({
           node: edge.node.toObject()
         }))
       };
+    }),
+
+  getMessageStatus: publicProcedure
+    .input(messageStatusQuerySchema)
+    .query(async ({ input, ctx }) => {
+      const { targetId, userId } = input;
+
+      try {
+        // Get Durable Object instance for this room/thread
+        const durableObjectId = ctx.c.env.MESSAGE_ROOM_DO.idFromName(targetId);
+        const stub = ctx.c.env.MESSAGE_ROOM_DO.get(durableObjectId);
+
+        // Fetch status from Durable Object
+        const endpoint = userId ? `/status/${userId}` : '/status';
+        const response = await stub.fetch(`http://do${endpoint}`);
+
+        if (!response.ok) {
+          throw new Error(`Durable Object responded with status ${response.status}`);
+        }
+
+        const result = await response.json();
+        return result;
+      } catch (error) {
+        console.error('[getMessageStatus] Error fetching message status from Durable Object:', error);
+        throw new Error('Failed to fetch message status');
+      }
     }),
 });

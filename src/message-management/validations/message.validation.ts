@@ -136,6 +136,12 @@ export const messageListRelaySchema = z.object({
   filters: messageFiltersSchema.optional(),
 });
 
+// Message status schema for watermark-style tracking
+export const messageStatusQuerySchema = z.object({
+  targetId: z.string().min(1, 'Target ID is required'),
+  userId: z.string().uuid('User ID must be a valid UUID').optional(),
+});
+
 export type MessageInsertData = z.infer<typeof messageInsertDataSchema>;
 export type MessageUpdateData = z.infer<typeof messageUpdateDataSchema>;
 export type MessageListOptions = z.infer<typeof messageListOptionsSchema>;
@@ -149,3 +155,4 @@ export type MessageOrganizationId = z.infer<typeof messageOrganizationIdSchema>;
 export type MessageChannelId = z.infer<typeof messageChannelIdSchema>;
 export type MessageOrganizationChannel = z.infer<typeof messageOrganizationChannelSchema>;
 export type MessageListRelay = z.infer<typeof messageListRelaySchema>;
+export type MessageStatusQuery = z.infer<typeof messageStatusQuerySchema>;

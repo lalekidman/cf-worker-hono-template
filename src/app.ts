@@ -26,10 +26,11 @@ app.get("/version", (c) => {
 });
 
 // API routes
-app.all('/trpc/*', createTRPCHandler());
-app.route('/', createRESTRouter());
 
 // WebSocket routes
 app.route('/ws', createWebSocketRoutes());
+app.all('/trpc/*', createTRPCHandler());
+app.route('/', createRESTRouter());
+
 
 export default app

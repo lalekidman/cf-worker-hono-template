@@ -30,6 +30,31 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     }
   }
 
+  /**
+   * Generate a target ID for Durable Object routing based on message location and filters
+   * @param filters Message filters containing location and ID fields
+   * @returns Target ID string or null if not routable to DO
+   */
+  static makeTargetId(filters: MessageFilters): string | null {
+    if (filters.location === 'organization-channel' && filters.organizationId && filters.channelId) {
+      // For organization-channel: organizationId::channelId
+      return `${filters.location}::${filters.organizationId}::${filters.channelId}`;
+    } else if (filters.location === 'chat-room' && filters.chatRoomId) {
+      // For chat-room: chatRoomId
+      return `${filters.location}::${filters.chatRoomId}`;
+    } else if (filters.location === 'direct-message' && filters.threadId) {
+      // For direct-message: threadId
+      return `${filters.location}::${filters.threadId}`;
+    } else if (filters.chatRoomId) {
+      // Backward compatibility: if only chatRoomId is provided without location
+      return `${filters.location}::${filters.chatRoomId}`;
+    } else if (filters.threadId) {
+      // Backward compatibility: if only threadId is provided without location
+      return `${filters.location}::${filters.threadId}`;
+    }
+    return null;
+  }
+
   private toNotificationData(entity: IMessageEntity): MessageNotificationData {
     const data = entity.toObject();
     return data;
@@ -75,6 +100,12 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
         return this.realTimeNotificationService!.notifyMessageCreated(notificationData);
       case 'updated':
         return this.realTimeNotificationService!.notifyMessageUpdated(notificationData);
+      case 'published':
+        return this.realTimeNotificationService!.notifyMessagePublished(notificationData);
+      case 'unpublished':
+        return this.realTimeNotificationService!.notifyMessageUnpublished(notificationData);
+      case 'deleted':
+        return this.realTimeNotificationService!.notifyMessageDeleted(notificationData);
       default:
         throw new Error(`Unknown notification operation: ${operation}`);
     }
@@ -142,10 +173,10 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     if (data.published !== undefined) {
       data.published ? entity.publish() : entity.unpublish();
     }
-    if (data.edited !== undefined && data.edited) {
+    if (data.edited !== undefined && !data.edited) {
       entity.markAsEdited();
     }
-    if (data.deleted !== undefined) {
+    if (data.deleted !== undefined && !data.deleted) {
       data.deleted ? entity.delete() : entity.restore();
     }
 
@@ -170,47 +201,6 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     const result = await this.findById(id);
     if (!result) throw new Error('Message not found');
     return result;
-  }
-
-  async findByThreadId(threadId: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findByThreadId(threadId);
-    return messages.map(message => new MessageEntity(message));
-  }
-
-  async findByAuthorId(authorId: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findByAuthorId(authorId);
-    return messages.map(message => new MessageEntity(message));
-  }
-
-  async findByParentId(parentId: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findByParentId(parentId);
-    return messages.map(message => new MessageEntity(message));
-  }
-
-  async findPublishedByThreadId(threadId: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findPublishedByThreadId(threadId);
-    return messages.map(message => new MessageEntity(message));
-  }
-
-  async findReplies(parentId: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findReplies(parentId);
-    return messages.map(message => new MessageEntity(message));
-  }
-
-  // Location-based query methods
-  async findByChatRoomId(chatRoomId: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findByChatRoomId(chatRoomId);
-    return messages.map((message: IMessage) => new MessageEntity(message));
-  }
-
-  async findByOrganizationChannel(organizationId: string, channelId: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findByOrganizationChannel(organizationId, channelId);
-    return messages.map((message: IMessage) => new MessageEntity(message));
-  }
-
-  async findByLocation(location: string): Promise<IMessageEntity[]> {
-    const messages = await this.serviceRepository.findByLocation(location);
-    return messages.map((message: IMessage) => new MessageEntity(message));
   }
 
   async markAsEdited(id: string): Promise<IMessageEntity | null> {

@@ -6,13 +6,19 @@ import {
   CachedMessage,
   ConnectionInfo,
   TypingData,
-  ErrorData
+  ErrorData,
+  UserMessageStatus,
+  IMessage
 } from './interfaces/websocket.interface';
+import { TargetIdParser } from './helpers/target-id-parser';
+import { D1QueryBuilder } from './helpers/d1-query-builder';
+import { RelayPaginator } from './helpers/relay-paginator';
 
 export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
   private sessions: Map<WebSocket, WebSocketUser> = new Map();
   private roomState: RoomState | null = null;
-  private messageCache: Map<string, CachedMessage> = new Map();
+  private messageCache: Map<string, IMessage> = new Map();
+  private userMessageStatus: Map<string, UserMessageStatus> = new Map(); // Watermark-style message status tracking
   private readonly MESSAGE_CACHE_SIZE = 1000; // Supports up to 1000 messages from D1
   private readonly MESSAGE_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
   private messagesLoaded: boolean = false; // Track if messages have been loaded from D1
@@ -27,11 +33,11 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
 
   private async loadMessagesForTarget(targetId: string): Promise<void> {
     try {
-      // Parse targetId to determine query parameters
-      const filters = this.parseTargetId(targetId);
+      // Parse targetId using helper
+      const filters = TargetIdParser.parse(targetId);
 
-      // Query D1 for recent messages (limit to MESSAGE_CACHE_SIZE)
-      const query = this.buildD1Query(filters);
+      // Build D1 query using helper
+      const query = D1QueryBuilder.buildMessageListQuery(filters, this.MESSAGE_CACHE_SIZE);
       const result = await this.env.DB.prepare(query.sql)
         .bind(...query.params)
         .all();
@@ -39,18 +45,13 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
       if (result.results) {
         // Convert D1 results to CachedMessage format
         for (const row of result.results) {
-          const cachedMessage: CachedMessage = {
-            id: row.id as string,
-            text: row.content as string,
-            json: row.metadata as any,
-            contentType: row.contentType as string,
-            authorId: row.authorId as string,
-            threadId: (row.threadId || row.chatRoomId || '') as string,
-            published: Boolean(row.published),
-            publishedAt: row.publishedAt ? new Date(row.publishedAt as string).getTime() : undefined,
-            createdAt: new Date(row.createdAt as string).getTime()
-          };
-          this.messageCache.set(cachedMessage.id, cachedMessage);
+          try {
+            row.content = JSON.parse(row.content as string);
+          } catch (error) {
+            // else do nothing, probably it's just a text.
+          }
+          // @ts-expect-error
+          this.messageCache.set(row.id, row);
         }
         console.log(`[MessageRoomDO] Loaded ${result.results.length} messages from D1 for target ${targetId}`);
       }
@@ -58,49 +59,6 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
       console.error('[MessageRoomDO] Error loading messages from D1:', error);
       // Continue execution with empty cache
     }
-  }
-
-  private parseTargetId(targetId: string): Record<string, string> {
-    // Parse composite keys: organizationId::channelId or simple IDs
-    if (targetId.includes('::')) {
-      const [location, organizationId, channelId] = targetId.split('::');
-      return { organizationId, channelId, location};
-    }
-
-    // Assume it's either chatRoomId or threadId
-    // We'll try both in the query
-    return { id: targetId };
-  }
-
-  private buildD1Query(filters: Record<string, string>): { sql: string; params: any[] } {
-    const params: any[] = [];
-    const whereClauses: string[] = [];
-
-    if (filters.organizationId && filters.channelId) {
-      whereClauses.push('organization_id = ?');
-      params.push(filters.organizationId);
-      whereClauses.push('channel_id = ?');
-      params.push(filters.channelId);
-    } else if (filters.id) {
-      whereClauses.push('(chat_room_id = ? OR thread_id = ?)');
-      params.push(filters.id);
-      params.push(filters.id);
-    }
-
-    whereClauses.push('deleted = ?');
-    params.push(0); // SQLite uses 0 for false
-
-    const whereClause = whereClauses.join(' AND ');
-    const sql = `
-      SELECT id, content, metadata, content_type as contentType, author_id as authorId, thread_id as threadId, chat_room_id as chatRoomId, published, published_at as publishedAt, created_at as createdAt
-      FROM messages
-      WHERE ${whereClause}
-      ORDER BY created_at DESC
-      LIMIT ?
-    `;
-    params.push(this.MESSAGE_CACHE_SIZE);
-
-    return { sql, params };
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -120,6 +78,15 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
 
     if (url.pathname === '/messages' && request.method === 'GET') {
       return this.handleMessagesList(url);
+    }
+
+    if (url.pathname === '/status' && request.method === 'GET') {
+      return this.handleGetAllStatuses();
+    }
+
+    if (url.pathname.startsWith('/status/') && request.method === 'GET') {
+      const userId = url.pathname.split('/status/')[1];
+      return this.handleGetUserStatus(userId);
     }
 
     return new Response('Not Found', { status: 404 });
@@ -219,21 +186,9 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     }
   }
 
-  private async broadcastMessageCreated(messageData: any): Promise<void> {
-    // Cache the message
-    const cachedMessage: CachedMessage = {
-      id: messageData.id,
-      text: messageData.text,
-      json: messageData.json,
-      contentType: messageData.contentType,
-      authorId: messageData.authorId,
-      threadId: messageData.threadId,
-      published: messageData.published,
-      publishedAt: messageData.publishedAt,
-      createdAt: messageData.createdAt,
-    };
+  private async broadcastMessageCreated(messageData: IMessage): Promise<void> {
 
-    this.cacheMessage(cachedMessage);
+    this.cacheMessage(messageData);
 
     // Update room state
     if (this.roomState) {
@@ -245,22 +200,12 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     this.broadcastToAll({
       type: 'message',
       data: {
-        id: messageData.id,
-        text: messageData.text,
-        json: messageData.json,
-        contentType: messageData.contentType,
+        ...messageData,
         author: {
           id: messageData.authorId,
           name: this.roomState?.users.get(messageData.authorId)?.name || 'Unknown User',
           avatar: this.roomState?.users.get(messageData.authorId)?.avatar
         },
-        threadId: messageData.threadId,
-        published: messageData.published,
-        publishedAt: messageData.publishedAt,
-        createdAt: messageData.createdAt,
-        edited: messageData.edited,
-        deleted: messageData.deleted,
-        parentId: messageData.parentId
       },
       timestamp: Date.now(),
       userId: messageData.authorId
@@ -276,8 +221,11 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
         text: messageData.text,
         json: messageData.json,
         contentType: messageData.contentType,
+        edited: messageData.edited,
         published: messageData.published,
         publishedAt: messageData.publishedAt,
+        deleted: messageData.deleted,
+        deletedAt: messageData.deletedAt,
       };
       this.messageCache.set(messageData.id, updatedMessage);
     }
@@ -300,39 +248,30 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  private async broadcastMessageDeleted(data: { messageId: string; threadId: string }): Promise<void> {
+  private async broadcastMessageDeleted(data: IMessage): Promise<void> {
     // Remove from in-memory cache only (D1 is source of truth)
-    this.messageCache.delete(data.messageId);
+    this.messageCache.delete(data.id);
 
     // Broadcast deletion to all connected clients
     this.broadcastToAll({
       type: 'message_deleted',
-      data: {
-        messageId: data.messageId,
-        threadId: data.threadId
-      },
+      data,
       timestamp: Date.now()
     });
   }
 
-  private async broadcastMessagePublished(data: { messageId: string; threadId: string }): Promise<void> {
+  private async broadcastMessagePublished(data: IMessage): Promise<void> {
     this.broadcastToAll({
       type: 'message_published',
-      data: {
-        messageId: data.messageId,
-        threadId: data.threadId
-      },
+      data,
       timestamp: Date.now()
     });
   }
 
-  private async broadcastMessageUnpublished(data: { messageId: string; threadId: string }): Promise<void> {
+  private async broadcastMessageUnpublished(data: IMessage): Promise<void> {
     this.broadcastToAll({
       type: 'message_unpublished',
-      data: {
-        messageId: data.messageId,
-        threadId: data.threadId
-      },
+      data,
       timestamp: Date.now()
     });
   }
@@ -436,6 +375,14 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
           await this.handleWebSocketMessagesList(webSocket, message);
           break;
 
+        case 'mark_as_read':
+          this.handleMarkAsRead(webSocket, message, user);
+          break;
+
+        case 'mark_as_delivered':
+          this.handleMarkAsDelivered(webSocket, message, user);
+          break;
+
         default:
           this.sendError(webSocket, 'UNKNOWN_MESSAGE_TYPE', `Unknown message type: ${message.type}`);
       }
@@ -448,10 +395,10 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
   private async handleChatMessage(webSocket: WebSocket, message: WebSocketMessage, user: WebSocketUser): Promise<void> {
     try {
       // Basic message validation
-      if (!message.data?.text || typeof message.data.text !== 'string') {
-        this.sendError(webSocket, 'INVALID_MESSAGE', 'Message text is required');
-        return;
-      }
+      // if (!message.data?.content || typeof message.data.content !== 'string') {
+      //   this.sendError(webSocket, 'INVALID_MESSAGE', 'Message text is required');
+      //   return;
+      // }
 
       // In a real implementation, you would:
       // 1. Validate message content
@@ -460,44 +407,28 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
       // 4. Handle different content types
 
       // For now, create a simple message object
-      const chatMessage: CachedMessage = {
-        id: crypto.randomUUID(),
-        text: message.data.text.trim(),
-        json: message.data.json,
-        contentType: message.data.contentType || 'regular',
-        authorId: user.id,
-        threadId: this.roomState!.threadId,
-        published: true,
-        publishedAt: Date.now(),
-        createdAt: Date.now(),
-        tempId: message.tempId
-      };
 
       // Cache the message
-      this.cacheMessage(chatMessage);
+      this.cacheMessage(message.data);
 
       // Increment message count
       this.roomState!.messageCount++;
 
+      const {
+        data
+      } = message || {}
       // Broadcast to all users in room
-      const broadcastMessage: WebSocketMessage = {
-        id: chatMessage.id,
+      // const broadcastMessage: WebSocketMessage = {
+      const broadcastMessage: any = {
+        id: data.id,
         type: 'message',
         data: {
-          id: chatMessage.id,
-          text: chatMessage.text,
-          json: chatMessage.json,
-          contentType: chatMessage.contentType,
+          ...data,
           author: {
             id: user.id,
             name: user.name,
             avatar: user.avatar
-          },
-          threadId: chatMessage.threadId,
-          published: chatMessage.published,
-          publishedAt: chatMessage.publishedAt,
-          createdAt: chatMessage.createdAt,
-          tempId: chatMessage.tempId
+          }
         },
         timestamp: Date.now(),
         userId: user.id
@@ -545,6 +476,70 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     this.broadcastToOthers(webSocket, typingMessage);
   }
 
+  private handleMarkAsRead(webSocket: WebSocket, message: WebSocketMessage, user: WebSocketUser): void {
+    try {
+      const timestamp = message.data?.timestamp;
+
+      if (!timestamp || typeof timestamp !== 'number') {
+        this.sendError(webSocket, 'INVALID_TIMESTAMP', 'Valid timestamp is required');
+        return;
+      }
+
+      // Update user's lastRead watermark
+      const status = this.userMessageStatus.get(user.id) || {};
+      status.lastRead = Math.max(status.lastRead || 0, timestamp);
+      this.userMessageStatus.set(user.id, status);
+
+      // Send acknowledgment back to user
+      this.sendToSocket(webSocket, {
+        type: 'message_status_updated',
+        data: {
+          userId: user.id,
+          lastRead: status.lastRead,
+          lastDelivered: status.lastDelivered
+        },
+        timestamp: Date.now()
+      });
+
+      console.log(`[MessageRoomDO] User ${user.id} marked messages as read up to ${timestamp}`);
+    } catch (error) {
+      console.error('Error handling mark_as_read:', error);
+      this.sendError(webSocket, 'MARK_READ_ERROR', 'Failed to mark messages as read');
+    }
+  }
+
+  private handleMarkAsDelivered(webSocket: WebSocket, message: WebSocketMessage, user: WebSocketUser): void {
+    try {
+      const timestamp = message.data?.timestamp;
+
+      if (!timestamp || typeof timestamp !== 'number') {
+        this.sendError(webSocket, 'INVALID_TIMESTAMP', 'Valid timestamp is required');
+        return;
+      }
+
+      // Update user's lastDelivered watermark
+      const status = this.userMessageStatus.get(user.id) || {};
+      status.lastDelivered = Math.max(status.lastDelivered || 0, timestamp);
+      this.userMessageStatus.set(user.id, status);
+
+      // Send acknowledgment back to user
+      this.sendToSocket(webSocket, {
+        type: 'message_status_updated',
+        data: {
+          userId: user.id,
+          lastRead: status.lastRead,
+          lastDelivered: status.lastDelivered
+        },
+        timestamp: Date.now()
+      });
+
+      console.log(`[MessageRoomDO] User ${user.id} marked messages as delivered up to ${timestamp}`);
+    } catch (error) {
+      console.error('Error handling mark_as_delivered:', error);
+      this.sendError(webSocket, 'MARK_DELIVERED_ERROR', 'Failed to mark messages as delivered');
+    }
+  }
+
   private handleWebSocketClose(webSocket: WebSocket): void {
     const user = this.sessions.get(webSocket);
     if (!user || !this.roomState) return;
@@ -583,27 +578,20 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
         id: message.id,
         type: 'message',
         data: {
-          id: message.id,
-          text: message.text,
-          json: message.json,
-          contentType: message.contentType,
+          ...message,
           author: {
             id: message.authorId,
             name: user?.name || 'Unknown User',
             avatar: user?.avatar
           },
-          threadId: message.threadId,
-          published: message.published,
-          publishedAt: message.publishedAt,
-          createdAt: message.createdAt
         },
-        timestamp: message.createdAt,
+        timestamp: new Date(message.createdAt).getTime(),
         userId: message.authorId
       });
     }
   }
 
-  private cacheMessage(message: CachedMessage): void {
+  private cacheMessage(message: IMessage): void {
     // Add to in-memory cache only (D1 is source of truth)
     this.messageCache.set(message.id, message);
 
@@ -620,6 +608,19 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     try {
       if (webSocket.readyState === WebSocket.OPEN) {
         webSocket.send(JSON.stringify(message));
+
+        // Track delivery if this is a message with createdAt timestamp
+        if (message.type === 'message' && message.data?.createdAt) {
+          const user = this.sessions.get(webSocket);
+          if (user) {
+            const status = this.userMessageStatus.get(user.id) || {};
+            status.lastDelivered = Math.max(
+              status.lastDelivered || 0,
+              message.data.createdAt
+            );
+            this.userMessageStatus.set(user.id, status);
+          }
+        }
       }
     } catch (error) {
       console.error('Error sending message to socket:', error);
@@ -650,29 +651,6 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
       } as ErrorData,
       timestamp: Date.now()
     });
-  }
-
-  // Cursor encoding/decoding utilities for relay pagination
-  private encodeCursor(createdAt: number, id: string): string {
-    const cursorData = `${createdAt}:${id}`;
-    return btoa(cursorData); // Base64 encode
-  }
-
-  private decodeCursor(cursor: string): { createdAt: number; id: string } | null {
-    try {
-      const decoded = atob(cursor); // Base64 decode
-      const [createdAtStr, id] = decoded.split(':');
-      const createdAt = parseInt(createdAtStr, 10);
-
-      if (isNaN(createdAt) || !id) {
-        return null;
-      }
-
-      return { createdAt, id };
-    } catch (error) {
-      console.error('[MessageRoomDO] Invalid cursor:', error);
-      return null;
-    }
   }
 
   private async handleWebSocketMessagesList(webSocket: WebSocket, message: WebSocketMessage): Promise<void> {
@@ -722,99 +700,26 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
       }
 
       // Extract pagination parameters
-      const first = url.searchParams.get('first') ? parseInt(url.searchParams.get('first')!, 10) : undefined;
-      const after = url.searchParams.get('after') || undefined;
-      const last = url.searchParams.get('last') ? parseInt(url.searchParams.get('last')!, 10) : undefined;
-      const before = url.searchParams.get('before') || undefined;
-      const orderBy = (url.searchParams.get('orderBy') || 'desc') as 'asc' | 'desc';
+      const paginationArgs = {
+        first: url.searchParams.get('first') ? parseInt(url.searchParams.get('first')!, 10) : undefined,
+        after: url.searchParams.get('after') || undefined,
+        last: url.searchParams.get('last') ? parseInt(url.searchParams.get('last')!, 10) : undefined,
+        before: url.searchParams.get('before') || undefined,
+        orderBy: (url.searchParams.get('orderBy') || 'desc') as 'asc' | 'desc'
+      };
 
       // Extract filters
-      const authorId = url.searchParams.get('authorId') || undefined;
-      const contentType = url.searchParams.get('contentType') || undefined;
-      const published = url.searchParams.get('published') ? url.searchParams.get('published') === 'true' : undefined;
-
-      // Convert cache to array and sort
-      let messages = Array.from(this.messageCache.values());
-
-      // Apply filters
-      if (authorId) {
-        messages = messages.filter(msg => msg.authorId === authorId);
-      }
-      if (contentType) {
-        messages = messages.filter(msg => msg.contentType === contentType);
-      }
-      if (published !== undefined) {
-        messages = messages.filter(msg => msg.published === published);
-      }
-
-      // Sort by createdAt
-      messages.sort((a, b) => {
-        return orderBy === 'asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt;
-      });
-
-      const totalCount = messages.length;
-
-      // Apply cursor-based pagination
-      let startIndex = 0;
-      let endIndex = messages.length;
-
-      // Handle 'after' cursor
-      if (after) {
-        const cursorData = this.decodeCursor(after);
-        if (cursorData) {
-          const afterIndex = messages.findIndex(
-            msg => msg.createdAt === cursorData.createdAt && msg.id === cursorData.id
-          );
-          if (afterIndex !== -1) {
-            startIndex = afterIndex + 1;
-          }
-        }
-      }
-
-      // Handle 'before' cursor
-      if (before) {
-        const cursorData = this.decodeCursor(before);
-        if (cursorData) {
-          const beforeIndex = messages.findIndex(
-            msg => msg.createdAt === cursorData.createdAt && msg.id === cursorData.id
-          );
-          if (beforeIndex !== -1) {
-            endIndex = beforeIndex;
-          }
-        }
-      }
-
-      // Apply first/last limits
-      if (first !== undefined) {
-        endIndex = Math.min(startIndex + first, endIndex);
-      }
-      if (last !== undefined) {
-        startIndex = Math.max(endIndex - last, startIndex);
-      }
-
-      // Slice the array
-      const paginatedMessages = messages.slice(startIndex, endIndex);
-
-      // Build edges
-      const edges = paginatedMessages.map(msg => ({
-        node: msg,
-        cursor: this.encodeCursor(msg.createdAt, msg.id)
-      }));
-
-      // Build pageInfo
-      const pageInfo = {
-        hasNextPage: endIndex < messages.length,
-        hasPreviousPage: startIndex > 0,
-        startCursor: edges.length > 0 ? edges[0].cursor : null,
-        endCursor: edges.length > 0 ? edges[edges.length - 1].cursor : null
+      const filters = {
+        authorId: url.searchParams.get('authorId') || undefined,
+        contentType: url.searchParams.get('contentType') || undefined,
+        published: url.searchParams.get('published') ? url.searchParams.get('published') === 'true' : undefined
       };
 
-      // Build connection
-      const connection = {
-        edges,
-        pageInfo,
-        totalCount
-      };
+      // Get messages from cache
+      const messages = Array.from(this.messageCache.values());
+
+      // Use RelayPaginator helper to handle pagination
+      const connection = RelayPaginator.paginate(messages, paginationArgs, filters);
 
       return new Response(JSON.stringify(connection), {
         status: 200,
@@ -823,6 +728,68 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     } catch (error) {
       console.error('[MessageRoomDO] Error handling messages list:', error);
       return new Response(JSON.stringify({ error: 'Failed to fetch messages' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+  }
+
+  private handleGetAllStatuses(): Response {
+    try {
+      // Convert Map to plain object for JSON serialization
+      const statuses: Record<string, UserMessageStatus> = {};
+      for (const [userId, status] of this.userMessageStatus.entries()) {
+        statuses[userId] = status;
+      }
+
+      return new Response(JSON.stringify({
+        statuses,
+        totalUsers: this.userMessageStatus.size
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    } catch (error) {
+      console.error('[MessageRoomDO] Error handling get all statuses:', error);
+      return new Response(JSON.stringify({ error: 'Failed to fetch statuses' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+  }
+
+  private handleGetUserStatus(userId: string): Response {
+    try {
+      if (!userId) {
+        return new Response(JSON.stringify({ error: 'User ID is required' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      const status = this.userMessageStatus.get(userId);
+
+      if (!status) {
+        return new Response(JSON.stringify({
+          userId,
+          status: null,
+          message: 'No status found for this user'
+        }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      return new Response(JSON.stringify({
+        userId,
+        status
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    } catch (error) {
+      console.error('[MessageRoomDO] Error handling get user status:', error);
+      return new Response(JSON.stringify({ error: 'Failed to fetch user status' }), {
         status: 500,
         headers: { 'Content-Type': 'application/json' }
       });

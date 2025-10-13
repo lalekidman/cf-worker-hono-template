@@ -1,3 +1,5 @@
+import { IMessage } from "@/message-management/entities/interfaces";
+
 // WebSocket user data interface
 export interface WebSocketUser {
   id: string;
@@ -10,7 +12,7 @@ export interface WebSocketUser {
 // WebSocket message types
 export interface WebSocketMessage {
   id?: string;
-  type: 'message' | 'system' | 'user_joined' | 'user_left' | 'typing' | 'stop_typing' | 'error' | 'ack' | 'list_messages' | 'messages_list' | 'message_updated' | 'message_deleted' | 'message_published' | 'message_unpublished';
+  type: 'message' | 'system' | 'user_joined' | 'user_left' | 'typing' | 'stop_typing' | 'error' | 'ack' | 'list_messages' | 'messages_list' | 'message_updated' | 'message_deleted' | 'message_published' | 'message_unpublished' | 'mark_as_read' | 'mark_as_delivered' | 'message_status_updated';
   data: any;
   timestamp: number;
   userId?: string;
@@ -35,8 +37,11 @@ export interface CachedMessage {
   authorId: string;
   threadId: string;
   published: boolean;
-  publishedAt?: number;
-  createdAt: number;
+  publishedAt?: string|null;
+  deleted: boolean;
+  deletedAt?: string|null;
+  createdAt: string;
+  edited: boolean;
   tempId?: string;
 }
 
@@ -61,3 +66,10 @@ export interface ErrorData {
   message: string;
   details?: any;
 }
+
+// User message status (watermark-style)
+export interface UserMessageStatus {
+  lastDelivered?: number;  // timestamp - all messages <= this are delivered
+  lastRead?: number;       // timestamp - all messages <= this are read
+}
+export {IMessage}
