@@ -101,20 +101,20 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     }
 
     // Extract connection parameters
-    const threadId = url.searchParams.get('threadId');
-    const userId = url.searchParams.get('userId');
-    const userName = url.searchParams.get('userName');
-    const userAvatar = url.searchParams.get('userAvatar');
+    const targetId = url.searchParams.get('target_id');
+    const user = JSON.parse(url.searchParams.get('user') || '{}');
 
-    if (!threadId || !userId || !userName) {
-      return new Response('Missing required parameters: threadId, userId, userName', { status: 400 });
+    // // might be good to pass the current user as a req query.
+
+    if (!targetId) {
+      return new Response('Missing required parameters: threadId', { status: 400 });
     }
 
     const connectionInfo: ConnectionInfo = {
-      threadId,
-      userId,
-      userName,
-      userAvatar: userAvatar || undefined
+      threadId: targetId,
+      userId: user.id,
+      userName: user.name,
+      userAvatar: user.avatar || undefined
     };
 
     const pair = new WebSocketPair();
@@ -214,36 +214,19 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
 
   private async broadcastMessageUpdated(messageData: any): Promise<void> {
     // Update in-memory cache only (D1 is source of truth)
-    const existingMessage = this.messageCache.get(messageData.id);
-    if (existingMessage) {
-      const updatedMessage: CachedMessage = {
-        ...existingMessage,
-        text: messageData.text,
-        json: messageData.json,
-        contentType: messageData.contentType,
-        edited: messageData.edited,
-        published: messageData.published,
-        publishedAt: messageData.publishedAt,
-        deleted: messageData.deleted,
-        deletedAt: messageData.deletedAt,
-      };
-      this.messageCache.set(messageData.id, updatedMessage);
+    let message = this.messageCache.get(messageData.id);
+    if (message) {
+      message = {
+        ...message,
+        ...messageData
+      }
+      this.messageCache.set(messageData.id, message!);
     }
 
     // Broadcast update to all connected clients
     this.broadcastToAll({
       type: 'message_updated',
-      data: {
-        id: messageData.id,
-        text: messageData.text,
-        json: messageData.json,
-        contentType: messageData.contentType,
-        threadId: messageData.threadId,
-        published: messageData.published,
-        publishedAt: messageData.publishedAt,
-        edited: messageData.edited,
-        deleted: messageData.deleted
-      },
+      data: messageData,
       timestamp: Date.now()
     });
   }
@@ -376,7 +359,7 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
           break;
 
         case 'mark_as_read':
-          this.handleMarkAsRead(webSocket, message, user);
+          this.handleMarkAsRead(webSocket, user);
           break;
 
         case 'mark_as_delivered':
@@ -476,9 +459,9 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
     this.broadcastToOthers(webSocket, typingMessage);
   }
 
-  private handleMarkAsRead(webSocket: WebSocket, message: WebSocketMessage, user: WebSocketUser): void {
+  private handleMarkAsRead(webSocket: WebSocket, user: WebSocketUser): void {
     try {
-      const timestamp = message.data?.timestamp;
+      const timestamp = Date.now();
 
       if (!timestamp || typeof timestamp !== 'number') {
         this.sendError(webSocket, 'INVALID_TIMESTAMP', 'Valid timestamp is required');
@@ -570,7 +553,7 @@ export class MessageRoomDO extends DurableObject<Cloudflare.Env> {
 
   private async sendCachedMessages(webSocket: WebSocket): Promise<void> {
     const messages = Array.from(this.messageCache.values())
-      .sort((a, b) => a.createdAt - b.createdAt);
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
     for (const message of messages) {
       const user = this.roomState?.users.get(message.authorId);

@@ -1,5 +1,6 @@
 import { IMessageEntity } from "../entities";
 import { IRealTimeNotificationService, MessageNotificationData } from "@/shared/interfaces";
+import { MessageFilters } from "../validations";
 
 export interface NotificationOptions {
   timeout?: number;
@@ -28,7 +29,33 @@ export class MessageNotificationService {
       ...options
     };
   }
-
+ /**
+   * Generate a target ID for Durable Object routing based on message location and filters
+   * @param filters Message filters containing location and ID fields
+   * @returns Target ID string or null if not routable to DO
+   */
+  public makeTargetId(filters: MessageFilters): string | null {
+    if (filters.location === 'organization-channel' && filters.organizationId) {
+      if (filters.channelId) {
+        return `${filters.location}::${filters.organizationId}::${filters.channelId}`;
+      } else {
+        return `${filters.location}::${filters.organizationId}`;
+      }
+    } else if (filters.location === 'chat-room' && filters.chatRoomId) {
+      // For chat-room: chatRoomId
+      return `${filters.location}::${filters.chatRoomId}`;
+    } else if (filters.location === 'direct-message' && filters.threadId) {
+      // For direct-message: threadId
+      return `${filters.location}::${filters.threadId}`;
+    } else if (filters.chatRoomId) {
+      // Backward compatibility: if only chatRoomId is provided without location
+      return `${filters.location}::${filters.chatRoomId}`;
+    } else if (filters.threadId) {
+      // Backward compatibility: if only threadId is provided without location
+      return `${filters.location}::${filters.threadId}`;
+    }
+    return null;
+  }
   /**
    * Main entry point for sending real-time notifications
    */

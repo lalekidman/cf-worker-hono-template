@@ -7,11 +7,7 @@ export const authMiddleware = createMiddleware<{
   Variables: Variables;
 }>(async (c, next) => {
   try {
-    // Try JWT token first
-    if (c.req.header("Authorization")?.startsWith("Bearer ")) {
-      return await handleUserAuth(c, next);
-    }
-    throw new Error("Unauthorized - Session verification failed");
+    return await handleUserAuth(c, next);
   } catch (error) {
     console.error("Auth middleware error:", error);
     return ResponseHandler.unauthorized(c, "Unauthorized - Session verification failed", error);

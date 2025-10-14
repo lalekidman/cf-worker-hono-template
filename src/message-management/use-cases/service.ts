@@ -1,142 +1,17 @@
 import { IMessage, IMessageEntity, MessageEntity } from "../entities";
 import { BaseService } from "@/shared/utils/services/service";
 import { IMessageInput, IMessageUpdate, IMessageRepositoryService, MessageFilters } from "./interfaces";
-import { IRealTimeNotificationService, MessageNotificationData } from "@/shared/interfaces";
+import { IRealTimeNotificationService } from "@/shared/interfaces";
 import { Connection, RelayPaginationArgs, RelayPaginationOptions } from "@/shared/utils/pagination";
-
-interface NotificationOptions {
-  timeout?: number;
-  retryAttempts?: number;
-  failSilently?: boolean;
-}
-
-type NotificationOperation = 'created' | 'updated' | 'published' | 'unpublished' | 'deleted' | 'restored';
+import { MessageNotificationService, NotificationOptions } from "./message-notification.service";
 
 export class MessageService extends BaseService<IMessage, IMessageEntity> {
-  private readonly notificationOptions: NotificationOptions = {
-    timeout: 5000,
-    retryAttempts: 1,
-    failSilently: true
-  };
 
   constructor(
     protected readonly serviceRepository: IMessageRepositoryService,
-    private readonly realTimeNotificationService?: IRealTimeNotificationService,
-    notificationOptions?: Partial<NotificationOptions>
+    public readonly notificationService: MessageNotificationService,
   ) {
     super(MessageEntity);
-    if (notificationOptions) {
-      this.notificationOptions = { ...this.notificationOptions, ...notificationOptions };
-    }
-  }
-
-  /**
-   * Generate a target ID for Durable Object routing based on message location and filters
-   * @param filters Message filters containing location and ID fields
-   * @returns Target ID string or null if not routable to DO
-   */
-  static makeTargetId(filters: MessageFilters): string | null {
-    if (filters.location === 'organization-channel' && filters.organizationId && filters.channelId) {
-      // For organization-channel: organizationId::channelId
-      return `${filters.location}::${filters.organizationId}::${filters.channelId}`;
-    } else if (filters.location === 'chat-room' && filters.chatRoomId) {
-      // For chat-room: chatRoomId
-      return `${filters.location}::${filters.chatRoomId}`;
-    } else if (filters.location === 'direct-message' && filters.threadId) {
-      // For direct-message: threadId
-      return `${filters.location}::${filters.threadId}`;
-    } else if (filters.chatRoomId) {
-      // Backward compatibility: if only chatRoomId is provided without location
-      return `${filters.location}::${filters.chatRoomId}`;
-    } else if (filters.threadId) {
-      // Backward compatibility: if only threadId is provided without location
-      return `${filters.location}::${filters.threadId}`;
-    }
-    return null;
-  }
-
-  private toNotificationData(entity: IMessageEntity): MessageNotificationData {
-    const data = entity.toObject();
-    return data;
-  }
-
-  private async notifyRealTime(
-    operation: NotificationOperation,
-    entity: IMessageEntity,
-    additionalContext?: Record<string, any>
-  ): Promise<void> {
-    if (!this.realTimeNotificationService) {
-      return;
-    }
-
-    const notificationData = this.toNotificationData(entity);
-    const context = { operation, timestamp: Date.now(), ...additionalContext };
-
-    try {
-      const notificationPromise = this.executeNotification(operation, entity, notificationData);
-      
-      if (this.notificationOptions.timeout) {
-        await Promise.race([
-          notificationPromise,
-          new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Notification timeout')), this.notificationOptions.timeout)
-          )
-        ]);
-      } else {
-        await notificationPromise;
-      }
-    } catch (error) {
-      await this.handleNotificationError(error, operation, entity.id, context);
-    }
-  }
-
-  private async executeNotification(
-    operation: NotificationOperation,
-    _entity: IMessageEntity,
-    notificationData: MessageNotificationData
-  ): Promise<void> {
-    switch (operation) {
-      case 'created':
-        return this.realTimeNotificationService!.notifyMessageCreated(notificationData);
-      case 'updated':
-        return this.realTimeNotificationService!.notifyMessageUpdated(notificationData);
-      case 'published':
-        return this.realTimeNotificationService!.notifyMessagePublished(notificationData);
-      case 'unpublished':
-        return this.realTimeNotificationService!.notifyMessageUnpublished(notificationData);
-      case 'deleted':
-        return this.realTimeNotificationService!.notifyMessageDeleted(notificationData);
-      default:
-        throw new Error(`Unknown notification operation: ${operation}`);
-    }
-  }
-
-  private async handleNotificationError(
-    error: any,
-    operation: NotificationOperation,
-    messageId: string,
-    context: Record<string, any>
-  ): Promise<void> {
-    const errorInfo = {
-      operation,
-      messageId,
-      error: error.message || 'Unknown notification error',
-      context,
-      timestamp: new Date().toISOString()
-    };
-
-    // Structured logging instead of console.error
-    console.warn('[MessageService] Notification failed:', JSON.stringify(errorInfo));
-
-    // Optionally retry for certain error types
-    if (this.notificationOptions.retryAttempts && this.notificationOptions.retryAttempts > 0) {
-      // Implement retry logic here if needed
-    }
-
-    // Fail silently by default, but allow configuration to throw
-    if (!this.notificationOptions.failSilently) {
-      throw new Error(`Notification failed for ${operation}: ${error.message}`);
-    }
   }
 
   async create(input: IMessageInput): Promise<IMessageEntity> {
@@ -156,7 +31,7 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     }
 
     // Send real-time notification
-    await this.notifyRealTime('created', entity);
+    await this.notificationService.notifyCreated(entity);
 
     return entity;
   }
@@ -187,7 +62,7 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
     }
 
     // Send real-time notification
-    await this.notifyRealTime('updated', entity);
+    await this.notificationService.notifyUpdated(entity);
 
     return entity;
   }
@@ -209,34 +84,34 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
 
   async publish(id: string): Promise<IMessageEntity | null> {
     const entity = await this.update(id, { published: true });
-    
+
     // Send specific publish notification
     if (entity) {
-      await this.notifyRealTime('published', entity);
+      await this.notificationService.notifyPublished(entity);
     }
-    
+
     return entity;
   }
 
   async unpublish(id: string): Promise<IMessageEntity | null> {
     const entity = await this.update(id, { published: false });
-    
+
     // Send specific unpublish notification
     if (entity) {
-      await this.notifyRealTime('unpublished', entity);
+      await this.notificationService.notifyUnpublished(entity);
     }
-    
+
     return entity;
   }
 
   async softDelete(id: string): Promise<IMessageEntity | null> {
     const entity = await this.update(id, { deleted: true });
-    
+
     // Send specific delete notification
     if (entity) {
-      await this.notifyRealTime('deleted', entity);
+      await this.notificationService.notifyDeleted(entity);
     }
-    
+
     return entity;
   }
 
@@ -245,7 +120,7 @@ export class MessageService extends BaseService<IMessage, IMessageEntity> {
 
     // Send restore notification
     if (entity) {
-      await this.notifyRealTime('restored', entity);
+      await this.notificationService.notifyRestored(entity);
     }
 
     return entity;

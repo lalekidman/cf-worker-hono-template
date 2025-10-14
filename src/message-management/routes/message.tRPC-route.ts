@@ -16,32 +16,6 @@ import {
   MessageFilters
 } from '../validations';
 
-/**
- * Generate a target ID for Durable Object routing based on message location and filters
- * @param filters Message filters containing location and ID fields
- * @returns Target ID string or null if not routable to DO
- */
-function makeTargetId(filters: MessageFilters): string | null {
-  if (filters.location === 'organization-channel' && filters.organizationId && filters.channelId) {
-    // For organization-channel: organizationId::channelId
-    return `${filters.location}::${filters.organizationId}::${filters.channelId}`;
-  } else if (filters.location === 'chat-room' && filters.chatRoomId) {
-    // For chat-room: chatRoomId
-    return `${filters.location}::${filters.chatRoomId}`;
-  } else if (filters.location === 'direct-message' && filters.threadId) {
-    // For direct-message: threadId
-    return `${filters.location}::${filters.threadId}`;
-  } else if (filters.chatRoomId) {
-    // Backward compatibility: if only chatRoomId is provided without location
-    return `${filters.location}::${filters.chatRoomId}`;
-  } else if (filters.threadId) {
-    // Backward compatibility: if only threadId is provided without location
-    return `${filters.location}::${filters.threadId}`;
-  }
-
-  return null;
-}
-
 export const messageRouter = router({
   create: protectedProcedure
     .input(messageInsertDataSchema)
@@ -75,15 +49,6 @@ export const messageRouter = router({
       const entity = await service.findById(input.id);
       if (!entity) throw new Error('Message not found');
       return entity.toObject();
-    }),
-
-  getReplies: publicProcedure
-    .input(messageParentIdSchema)
-    .query(async ({ input, ctx }) => {
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeMessageService();
-      const entities = await service.findReplies(input.parentId);
-      return entities.map(entity => entity.toObject());
     }),
 
   publish: protectedProcedure
@@ -141,9 +106,10 @@ export const messageRouter = router({
     .query(async ({ input, ctx }) => {
       const filters = input?.filters || {};
       const paginationArgs = input?.paginationArgs || {};
-
+      const factory = new ServiceFactory(ctx.c);
+      const service = factory.makeMessageService();
       // Generate target ID for Durable Object routing based on location
-      const targetId = makeTargetId(filters);
+      const targetId = service.notificationService.makeTargetId(filters);
 
       // If we have a targetId, use the MessageRoomDO for fast in-memory access
       if (targetId) {
@@ -183,8 +149,6 @@ export const messageRouter = router({
       // - Queries without chatRoomId/threadId
       // - Queries with other filters (organizationId, channelId, location)
       // - When Durable Object fails
-      const factory = new ServiceFactory(ctx.c);
-      const service = factory.makeMessageService();
       const connection = await service.listRelay(paginationArgs, filters);
       return {
         ...connection,

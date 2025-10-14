@@ -15,6 +15,7 @@ import { ChatRoomRepositoryService } from "@/apps/database/services/chat-room.re
 
 // Import real-time notification service
 import { DurableObjectNotificationService } from "@/apps/integrations/real-time/durable-object-notification.service";
+import { MessageNotificationService } from "@/message-management/use-cases";
 
 export class ServiceFactory {
   private db: DB;
@@ -22,6 +23,7 @@ export class ServiceFactory {
   private _messageService: MessageService | null = null;
   private _contentThreadService: ContentThreadService | null = null;
   private _chatRoomService: ChatRoomService | null = null;
+  private messageNotificationService: MessageNotificationService | null = null;
 
   constructor(c: Context) {
     this.context = c;
@@ -31,10 +33,16 @@ export class ServiceFactory {
   makeMessageService(): MessageService {
     if (!this._messageService) {
       const repository = new MessageRepositoryService(this.db);
-      const realTimeNotificationService = new DurableObjectNotificationService(this.context);
-      this._messageService = new MessageService(repository, realTimeNotificationService);
+      this._messageService = new MessageService(repository, this.makeMessageNotificationService());
     }
     return this._messageService;
+  }
+  makeMessageNotificationService(): MessageNotificationService {
+    if (!this.messageNotificationService) {
+      const realTimeNotificationService = new DurableObjectNotificationService(this.context);
+      this.messageNotificationService = new MessageNotificationService(realTimeNotificationService);
+    }
+    return this.messageNotificationService;
   }
 
   makeContentThreadService(): ContentThreadService {

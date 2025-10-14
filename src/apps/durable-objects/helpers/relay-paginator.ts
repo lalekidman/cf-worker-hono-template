@@ -1,4 +1,4 @@
-import { CachedMessage } from '../interfaces/websocket.interface';
+import { CachedMessage, IMessage } from '../interfaces/websocket.interface';
 import { CursorUtils } from './cursor-utils';
 
 export interface RelayPaginationArgs {
@@ -46,10 +46,10 @@ export class RelayPaginator {
    * @returns Relay connection with edges and pageInfo
    */
   static paginate(
-    messages: CachedMessage[],
+    messages: IMessage[],
     paginationArgs: RelayPaginationArgs,
     filters?: MessageFilters
-  ): Connection<CachedMessage> {
+  ): Connection<IMessage> {
     const { first, after, last, before, orderBy = 'desc' } = paginationArgs;
 
     // Apply filters
@@ -57,7 +57,7 @@ export class RelayPaginator {
 
     // Sort by createdAt
     filteredMessages.sort((a, b) => {
-      return orderBy === 'asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt;
+      return orderBy === 'asc' ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
 
     const totalCount = filteredMessages.length;
@@ -71,7 +71,7 @@ export class RelayPaginator {
       const cursorData = CursorUtils.decode(after);
       if (cursorData) {
         const afterIndex = filteredMessages.findIndex(
-          (msg) => msg.createdAt === cursorData.createdAt && msg.id === cursorData.id
+          (msg) => msg.createdAt === cursorData.createdAt.toString() && msg.id === cursorData.id
         );
         if (afterIndex !== -1) {
           startIndex = afterIndex + 1;
@@ -84,7 +84,7 @@ export class RelayPaginator {
       const cursorData = CursorUtils.decode(before);
       if (cursorData) {
         const beforeIndex = filteredMessages.findIndex(
-          (msg) => msg.createdAt === cursorData.createdAt && msg.id === cursorData.id
+          (msg) => msg.createdAt === cursorData.createdAt.toString() && msg.id === cursorData.id
         );
         if (beforeIndex !== -1) {
           endIndex = beforeIndex;
@@ -104,9 +104,9 @@ export class RelayPaginator {
     const paginatedMessages = filteredMessages.slice(startIndex, endIndex);
 
     // Build edges with cursors
-    const edges: Edge<CachedMessage>[] = paginatedMessages.map((msg) => ({
+    const edges: Edge<IMessage>[] = paginatedMessages.map((msg) => ({
       node: msg,
-      cursor: CursorUtils.encode(msg.createdAt, msg.id),
+      cursor: CursorUtils.encode(new Date(msg.createdAt).getTime(), msg.id),
     }));
 
     // Build pageInfo
@@ -127,7 +127,7 @@ export class RelayPaginator {
   /**
    * Apply filters to message collection
    */
-  private static applyFilters(messages: CachedMessage[], filters?: MessageFilters): CachedMessage[] {
+  private static applyFilters(messages: IMessage[], filters?: MessageFilters): IMessage[] {
     if (!filters) return messages;
 
     let filtered = messages;

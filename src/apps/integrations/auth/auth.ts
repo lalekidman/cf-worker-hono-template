@@ -6,10 +6,7 @@ export const makeDecodeJwtHandler = ({
   kvKey,
   urlPath
 }: {kvKey: string, urlPath: string}) => {
-  return async (c: Context): Promise<JWTVerifyResult['payload']> => {
-    const authorization = c.req.header("Authorization");
-    const token = authorization?.replace("Bearer ", "")!;
-    
+  return async (token: string, c: Context): Promise<JWTVerifyResult['payload']> => {
     let JWKS;
     if (!token) {
       throw new Error("Unauthorized - No token found");
@@ -61,19 +58,65 @@ export const handleAdminDecodeJwt = makeDecodeJwtHandler({
 });
 
 
+/**
+ * Extract authentication token from multiple possible sources
+ * Priority order:
+ * 1. Authorization: Bearer <token> header
+ * 2. x-user-token custom header
+ * 3. token query parameter
+ * 4. WebSocket Sec-WebSocket-Protocol (subprotocol)
+ *
+ * @param c Hono context
+ * @returns Token string or null if not found
+ */
+export const extractAuthToken = (c: Context): string | null => {
+  // 1. Check Authorization Bearer header (standard)
+  const authorization = c.req.header("Authorization");
+  if (authorization?.startsWith("Bearer ")) {
+    return authorization.replace("Bearer ", "");
+  }
+
+  // 2. Check x-user-token custom header
+  const customHeader = c.req.header("x-user-token");
+  if (customHeader) {
+    return customHeader;
+  }
+
+  // 3. Check token query parameter
+  const url = new URL(c.req.url);
+  const queryToken = url.searchParams.get("token");
+  if (queryToken) {
+    return queryToken;
+  }
+
+  // 4. Check WebSocket subprotocol (for WebSocket connections)
+  const wsProtocol = c.req.header("Sec-WebSocket-Protocol");
+  if (wsProtocol) {
+    // Format: "access_token, <actual_token>"
+    const parts = wsProtocol.split(",").map(p => p.trim());
+    if (parts.length === 2 && parts[0] === "access_token") {
+      return parts[1];
+    }
+  }
+
+  return null;
+};
+
 export const handleUserAuth = async (c: Context, next?: () => Promise<void>) => {
+  const token = extractAuthToken(c);
+  if (!token) {
+    return ResponseHandler.unauthorized(c, "Unauthorized - No token found");
+  }
   const {
     iat,
     exp,
     sub: userId,
-  } = await handleUserDecodeJwt(c);
+  } = await handleUserDecodeJwt(token, c);
   const cacheKey = `jwt_user-${userId}-${iat}`;
   let user = await c.env.JWT_AUTH_KV.get(cacheKey, {
     type: 'json'
   });
   if (!user) {
-    const authorization = c.req.header("Authorization");
-    const token = authorization?.replace("Bearer ", "")!;
     const authClient = new AuthClient(c.env.AUTH_SERVICE, token);
     // if no cache found, then fetch the user from the IAM service
     user = await authClient.me();
