@@ -1,4 +1,4 @@
-import { IMessage } from "@/exports";
+import { IMessage } from "@/message-management/entities/interfaces";
 
 // Abstract interface for real-time notifications - domain layer doesn't know about implementation
 export interface IRealTimeNotificationService {

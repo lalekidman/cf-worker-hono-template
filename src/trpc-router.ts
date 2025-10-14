@@ -8,7 +8,7 @@ import { contentThreadRouter } from '@/content-thread-management/routes/content-
 import { chatRoomRouter } from '@/chat-room-management/routes/chat-room.tRPC-route';
 
 export const appRouter = router({
-  message: messageRouter,
+  // message: messageRouter,
   contentThread: contentThreadRouter,
   chatRoom: chatRoomRouter,
   // Add new modules here

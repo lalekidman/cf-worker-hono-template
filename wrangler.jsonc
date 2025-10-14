@@ -4,13 +4,9 @@
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "template",
+	"name": "messaging-service",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-06-20",
-	"assets": {
-		"binding": "ASSETS",
-		"directory": "./public"
-	},
 	"observability": {
 		"enabled": true
 	},
@@ -58,7 +54,7 @@
 			"d1_databases": [
 				{
 					"binding": "DB",
-					"database_name": "applications",
+					"database_name": "messaging-dev",
 					"database_id": "f8d20196-0e14-4830-82b2-9a843a069934"
 				}
 			],
