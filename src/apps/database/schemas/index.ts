@@ -1,1 +1,1 @@
-export {}
+export * from './emails.schema';

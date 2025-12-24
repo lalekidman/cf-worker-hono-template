@@ -1,1 +1,1 @@
-export {}
+export * from '../repositories/email.repository.service';

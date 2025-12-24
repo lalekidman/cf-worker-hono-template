@@ -5,14 +5,26 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Miniflare",
-      "type": "node",
-      "request": "attach",
-      "port": 9331,
-      "cwd": "/",
-      "resolveSourceMapLocations": null,
-      "attachExistingChildren": false,
-      "autoAttachChildProcesses": false,
+      "name": "dev",
+      "type": "pwa-node",
+      "request": "launch",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "skipFiles": ["<node_internals>/**"],
+      "attachSimplePort": 9339,
+      "console": "integratedTerminal",
+      "outputCapture": "std"
+    },
+    {
+      "name": "dev:shared",
+      "type": "pwa-node",
+      "request": "launch",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:shared"],
+      "skipFiles": ["<node_internals>/**"],
+      "attachSimplePort": 9339,
+      "console": "integratedTerminal",
+      "outputCapture": "std"
     }
   ]
 }
