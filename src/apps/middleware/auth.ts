@@ -21,7 +21,7 @@ const handleDecodeJwt = async (c: Context<{ Bindings: Cloudflare.Env }>): Promis
   } catch (error) {
     console.log('Using remote JWKS due to:', error);
     try {
-      const response = await c.env.IAM_SERVICE.fetch('http://iam-api-worker/api/auth/user/jwks', {
+      const response = await c.env.AUTH_SERVICE.fetch('http://auth-api-worker/api/auth/user/jwks', {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -40,8 +40,8 @@ const handleDecodeJwt = async (c: Context<{ Bindings: Cloudflare.Env }>): Promis
   const localJWKS = createLocalJWKSet(JWKS as any);
   
   const decoded = await jwtVerify(token, localJWKS, {
-    audience: c.env.FRONTEND_URL,
-    issuer: c.env.FRONTEND_URL,
+    audience: c.env.BASE_URL,
+    issuer: c.env.BASE_URL,
   });
   return decoded.payload;
 }

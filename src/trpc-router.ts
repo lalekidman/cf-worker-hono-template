@@ -9,7 +9,7 @@ export const appRouter = router({
 
 export type AppRouter = typeof appRouter;
 
-export function createTRPCHandler() {
+export function makeTRPCHandler() {
   return async (c: Context) => {
     const response = await fetchRequestHandler({
       endpoint: '/trpc',

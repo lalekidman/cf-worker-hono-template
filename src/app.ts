@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { corsMiddleware } from '@/apps/middleware/cors';
-import { createTRPCHandler } from './trpc-router';
-import { createRESTRouter } from './rest-router';
+import { makeTRPCHandler } from './trpc-router';
+import { makeRESTRouter } from './rest-router';
 import packageJson from '../package.json';
 
 const app = new Hono<{ Bindings: CloudflareBindings }>();
@@ -25,7 +25,7 @@ app.get("/version", (c) => {
 });
 
 // API routes
-app.all('/trpc/*', createTRPCHandler());
-app.route('/', createRESTRouter());
+app.all('/trpc/*', makeTRPCHandler());
+app.route('/', makeRESTRouter());
 
 export default app

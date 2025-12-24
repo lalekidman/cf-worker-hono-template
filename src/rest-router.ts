@@ -1,14 +1,13 @@
 import { Hono } from 'hono';
-// import { createApplicationRoutes } from '@/application-management/routes/application.routes';
+import { makeEmailRoutes } from '@/email-management/routes';
 
-export function createRESTRouter() {
+export function makeRESTRouter() {
   const app = new Hono<{ Bindings: CloudflareBindings }>();
 
-  // Module routes - will be added as modules are created
-  // app.route('/applications', createApplicationRoutes());
-  // Add new module routes here
+  // Module routes
+  app.route('/emails', makeEmailRoutes());
 
   return app;
 }
 
-export type RESTRouter = ReturnType<typeof createRESTRouter>;
+export type RESTRouter = ReturnType<typeof makeRESTRouter>;
